@@ -75,9 +75,9 @@ class Lab {
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
-        <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
+        <nav class="steps" aria-label="단계">${u < 0 ? '' : `<b>${s + 1} / ${unit.steps.length}단계</b>` + unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}">${i + 1}</a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
-        <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['ubuntu', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
+        <div class="views" role="group" aria-label="보조 화면"><button class="big" data-do="big" title="보조 화면을 잠깐 접고 터미널을 넓게 봐요. 한 번 더 누르면 돌아와요.">${icon('max')}터미널 크게</button><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['ubuntu', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
       <aside class="guide" aria-label="해설과 미션"></aside>
       <div class="desk"><section class="coach" aria-label="방금 실행한 명령의 해설" aria-live="polite"></section></div>
@@ -277,13 +277,17 @@ class Lab {
 
   /* ── 화면 그리기 ── */
   layout() {
-    const { motion, gui, guide } = this.view;
+    const { motion, gui, guide } = this.big ? { guide: this.view.guide } : this.view; // big 터미널 크게: 설정은 그대로 두고 보조 화면만 잠깐 접는다
     Object.assign(this.el.dataset, { motion: motion ? 'on' : 'off', gui: gui ? 'on' : 'off', guide: guide ? 'on' : 'off', fit: this.fit ? 'yes' : 'no' });
-    for (const b of $$('.views [data-view]', this.el)) b.setAttribute('aria-checked', !!this.view[b.dataset.view]);
+    for (const b of $$('.views [data-view]', this.el)) b.setAttribute('aria-checked', b.dataset.view === 'motion' ? !!motion : !!gui);
+    const big = $('.big', this.el);
+    big.setAttribute('aria-pressed', !!this.big);
+    big.disabled = !this.big && !motion && !gui; // 이미 터미널만 있다
     this.terms.forEach((t) => t.refit());
   }
   toggle(name) {
-    this.view[name] = !this.view[name];
+    this.view[name] = (this.big && name !== 'guide') || !this.view[name];
+    if (name !== 'guide') this.big = false;
     if (this.view === store) save();
     this.layout();
     this.refit();
@@ -330,6 +334,7 @@ class Lab {
       fill: () => this.term.fill(b.textContent + (b.closest('.cmds') ? ' ' : '')), // 옵션 뒤에는 대상을 이어서 적는다
       says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
       check: () => this.check(true),
+      big: () => { this.big = !this.big; this.layout(); this.refit(); this.term.focus(); },
       read: () => { const open = $('.g-scroll', this.guide).classList.toggle('open'); b.setAttribute('aria-expanded', open); $('span', b).textContent = $('span', b).textContent.replace(/\S+$/, open ? '접기' : '펼치기'); },
       hint: () => { this.hints++; this.drawHints(); },
       answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
@@ -373,7 +378,7 @@ class Lab {
         <p class="g-kind">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
         <h1>${rich(step.title)}</h1>
         ${body.includes('class="read"') ? `<button class="unread" data-do="read" aria-expanded="false"><span>${step.free ? '명령어와 사용법' : '설명'} 펼치기</span>${icon('down', 14)}</button>` : ''}
-        ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
+        ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?<small>브라우저 안의 연습용 서버예요</small></h2><div></div></div>' : ''}
         ${body}<div class="won" hidden></div>
       </div>${acts}
       ${u < 0 ? '' : `<nav class="g-nav" aria-label="앞뒤 단계">${prev ? go(prev, 'prev', `${icon('back', 13)}이전 ${prev.no}`) : ''}${go(next || { href: '#/', title: '다른 실습 고르기' }, 'next', `${next ? `다음 ${next.no}` : '홈으로'}${icon('forward', 13)}`)}</nav>`}`;

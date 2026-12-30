@@ -107,19 +107,18 @@ code u { text-decoration: none; white-space: nowrap; }
 .menu footer a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border-radius: 11px; background: #f5f4f9; font-size: 13.5px; font-weight: 600; color: var(--ink2); } .menu footer a:hover { background: #ebe9f2; color: var(--ink); }
 .menu [aria-current] { background: #f8eef7; box-shadow: inset 0 0 0 1.5px #d9b3d5; }
 .menu .units [aria-current] i { background: linear-gradient(145deg, #93318a, #5d1a57); color: #fff; } .menu .units [aria-current] b::after { content: '지금 여기'; margin-left: 7px; padding: 1px 7px; border-radius: 20px; background: var(--plum); color: #fff; font-size: 11px; font-weight: 600; }
-.steps { display: flex; align-items: center; margin-right: auto; }
-.steps a { padding: 12px 3px; }
-.steps a::before { content: ''; display: block; width: 14px; height: 6px; border-radius: 4px; background: #d5d2e1; transition: .25s; }
-.steps a:hover::before { background: #a9a4bd; }
-.steps .done::before { background: #6cc3a0; }
-.steps .now::before { width: 30px; background: var(--ink); }
-.steps .now.done::before { background: var(--green); }
+.steps { display: flex; align-items: center; gap: 4px; margin-right: auto; } .steps b { margin-right: 5px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.steps a { display: grid; place-items: center; width: 25px; height: 25px; border: 1.5px solid #d5d2e1; border-radius: 50%; font-size: 12.5px; font-weight: 650; color: var(--ink2); transition: .2s; }
+.steps a:hover { border-color: var(--ink2); }
+.steps .done { border-color: #a9dcc6; background: #dff3ea; color: var(--green); }
+.steps .now { border-color: var(--ink); background: var(--ink); color: #fff; }
+.steps .now.done { border-color: var(--green); background: var(--green); }
 .sim, .views { display: flex; align-items: center; gap: 6px; }
 .bar button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
 .sim button { border: 1px solid var(--line); background: #fff; }
 .sim button:not(:disabled):hover { border-color: #bdb8cd; color: var(--ink); }
 .views { padding: 3px; border-radius: 12px; background: #f0eff5; }
-.views button { height: 32px; }
+.views button { height: 32px; } .big[aria-pressed=true] { background: var(--ink); color: #fff; }
 .views i { width: 26px; height: 15px; border-radius: 9px; background: #c5c1d3; position: relative; transition: background .2s; }
 .views i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .views [aria-checked=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #1d1b2624; }
@@ -247,7 +246,7 @@ code u { text-decoration: none; white-space: nowrap; }
 .passed .unfold { background: var(--green); color: #fff; }
 
 .known { margin: 0 0 13px; }
-.known h2 { margin: 0 0 6px; font-size: 13px; }
+.known h2 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; } .known small { font-size: 12.5px; font-weight: 500; color: var(--ink3); }
 .known div { display: grid; grid-template-columns: auto auto 1fr; gap: 5px; }
 .known span { padding: 5px 8px 6px; border-radius: 10px; background: #faf9fc; border: 1px dashed #cfcbdb; }
 .known em { display: block; font-size: 11.5px; line-height: 1.5; color: var(--ink3); white-space: nowrap; }
@@ -363,7 +362,14 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .lab, .lab:is(.vscode, .moba) { --g: 304px; } .lab:is(.vscode, .moba) { --o: 1.8fr; }
   .lab .term { font-size: 13.5px; }
 }
+/* 낮은 화면: 꾸밈을 줄이고 터미널에 자리를 더 준다 */
+@media (max-height: 800px) and (min-width: 1121px) {
+  .lab { --t: 2fr; } .lab .u-top { display: none; } .lab .u-desk { padding: 8px; } .lab .u-dock { margin: -8px 0 -8px -8px; } .lab .u-bar { height: 32px; } .coach { padding-block: 9px; }
+  .acts { padding-block: 8px; } .g-nav { padding-bottom: 9px; } .g-nav a { padding-block: 4px 5px; line-height: 1.3; }
+}
+@media (min-width: 1121px) and (max-width: 1240px) { .steps { gap: 2px; } .steps b { display: none; } .steps a { width: 22px; height: 22px; } } /* 위쪽 막대가 한 줄에 들어가게 */
 @media (max-width: 1120px) {
+  .big { display: none !important; }
   .lab { --g: 304px !important; } .lab > .cut { display: none; }
   .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
     height: auto; grid-template: 'bar bar' auto 'guide os' auto 'guide motion' auto 'guide win' auto / var(--g) minmax(0, 1fr);
@@ -384,7 +390,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .g-scroll:not(.open) .read { display: none; } .guide h1 { margin-bottom: 12px; font-size: 19px; }
   .desk .os { height: 440px; }
   .bar { justify-content: flex-start; gap: 6px 10px; margin: 0 -8px; padding: 8px 10px; }
-  .steps { order: 5; width: 100%; } .steps a { flex: 1; } .steps a::before, .steps .now::before { width: 100%; }
+  .steps { order: 5; width: 100%; } .steps b { margin-right: auto; } .steps a { width: 28px; height: 28px; }
   .bar button { font-size: 12.5px; padding: 0 8px; }
   .unfold { flex-direction: row; justify-content: center; padding: 8px; } .unfold span { writing-mode: horizontal-tb; }
   .c-text { padding: 22px 22px 20px; } .c-text h2 { font-size: 21px; } .cta a { flex: 1 0 auto; justify-content: center; } .ways { grid-template-columns: 1fr; gap: 12px; } .ways .todo { height: 92px; }

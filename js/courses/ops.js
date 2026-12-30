@@ -37,7 +37,7 @@ COURSES.ops = {
   name: '운영환경 실습', env: 'moba', user: 'ops', tabs: ['prod01', 'dev01', 'test01'],
   card: {
     when: '실제 서버를 돌본다면', color: '#c2410c', tags: ['MobaXterm', '운영·개발·테스트 서버'],
-    text: '실제 고객이 쓰는 서버에 MobaXterm으로 접속해요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.',
+    text: '실제 운영 서버처럼 꾸민 연습용 서버에 MobaXterm으로 접속해요. 모든 작업은 브라우저 안에서만 이루어져요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.',
     show: ['hostname', 'cd /app/logs', 'tail -n 100 app.log | grep ERROR'],
   },
   hosts: Object.fromEntries(['prod01', 'dev01', 'test01'].map((name) => [name, {
