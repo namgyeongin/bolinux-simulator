@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>리눅스 CLI 실습 시뮬레이터</title>
+  <meta name="description" content="리눅스 명령어를 입력하면 바로 옆에서 그 동작을 눈으로 확인하는 실습 시뮬레이터">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23300A24'/%3E%3Cpath d='m9 10 6 6-6 6M17 23h7' fill='none' stroke='%23E95420' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/motion.css">
+</head>
+<body>
+  <!-- 스크립트가 실행되면 안내 글은 실습 화면으로 바뀐다 -->
+  <div id="app"><p class="blocked"><b>여기서는 실습을 실행할 수 없어요.</b><br>파일 탐색기에서 <b>index.html</b>을 더블클릭해 Chrome이나 Edge로 열어 주세요.<br>그래도 이 글이 보이면 자바스크립트가 켜져 있는지, js 폴더가 함께 있는지 확인해 주세요.</p></div>
+
+  <!-- 엔진: 화면과 무관한 순수 계산 -->
+  <script src="js/fs.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/commands.js"></script>
+  <script src="js/coach.js"></script>
+  <!-- 학습 내용과 채점 -->
+  <script src="js/lesson.js"></script>
+  <script src="js/courses/basic.js"></script>
+  <script src="js/courses/dev.js"></script>
+  <script src="js/courses/ops.js"></script>
+  <!-- 화면 -->
+  <script src="js/dom.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/terminal.js"></script>
+  <script src="js/gui.js"></script>
+  <script src="js/motion.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

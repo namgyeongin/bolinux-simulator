@@ -1,0 +1,380 @@
+'use strict';
+/* 셸 엔진
+ * Shell.run(world, line, io)는 원래 world를 바꾸지 않고, 바뀐 world와 실행 기록을 돌려준다.
+ * 모션그래픽과 탐색기, 채점은 이 기록만 읽는다. 그래서 '다시 보기'가 명령을 다시 실행하지 않는다.
+ *
+ * world = { hosts: { 이름: { name, bash, fs, users, disks?, live? } }, tabs: [{ stack: [{ host, user, cwd, old }] }], tab, code } */
+
+class Sim extends Error {}    // 시뮬레이터가 지원하지 않는 기능
+class Syntax extends Error {} // bash 문법 오류
+class Usage extends Error {}  // 명령의 옵션·인수 오류
+class Need extends Error {    // 입력이 더 필요함: more(다음 줄), ask(y/n 질문), stdin(표준 입력)
+  constructor(kind) { super(kind); this.kind = kind; }
+}
+
+/* ── 1. 한 줄을 토큰으로 나누기 ───────────────────────────── */
+
+const OPS = /^(2>&1|&>|2>>|2>|>>|<<|&&|\|\||[|;<>&()])/;
+const REDIRS = ['>', '>>', '<', '2>', '2>>', '&>', '2>&1'];
+
+function lex(src) {
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    if (/\s/.test(src[i])) { i++; continue; }
+    if (src[i] === '#') break;
+    const op = OPS.exec(src.slice(i));
+    if (op) { out.push({ op: op[0], raw: op[0] }); i += op[0].length; continue; }
+
+    // 단어 하나는 따옴표 종류가 다른 조각들의 묶음이다. q: 0 따옴표 없음, 1 글자 그대로, 2 큰따옴표
+    const from = i;
+    const parts = [];
+    while (i < src.length && !/[\s|;<>&()]/.test(src[i])) {
+      if (src[i] === "'") {
+        const end = src.indexOf("'", i + 1);
+        if (end < 0) throw new Need('more');
+        parts.push({ t: src.slice(i + 1, end), q: 1 });
+        i = end + 1;
+      } else if (src[i] === '"') {
+        parts.push({ t: '', q: 2 });
+        for (i++; src[i] !== '"'; i++) {
+          if (i >= src.length) throw new Need('more');
+          if (src[i] === '\\' && '"\\$`'.includes(src[i + 1])) parts.push({ t: src[++i], q: 1 }, { t: '', q: 2 });
+          else parts[parts.length - 1].t += src[i];
+        }
+        i++;
+      } else if (src[i] === '\\') {
+        if (i + 1 >= src.length) throw new Need('more');
+        if (src[i + 1] !== '\n') parts.push({ t: src[i + 1], q: 1 });
+        i += 2;
+      } else {
+        const run = /^[^\s|;<>&()'"\\]+/.exec(src.slice(i))[0];
+        parts.push({ t: run, q: 0 });
+        i += run.length;
+      }
+    }
+    out.push({ raw: src.slice(from, i), parts });
+  }
+  return out;
+}
+
+/* ── 2. 토큰을 [파이프라인, 다음 연결 기호] 목록으로 묶기 ─── */
+
+function parse(tokens) {
+  const near = (t) => { throw new Syntax(`syntax error near unexpected token \`${t ? t.raw : 'newline'}'`); };
+  const list = [];
+  let pipe = [];
+  let cmd = { words: [], redirs: [] };
+  const empty = () => !cmd.words.length && !cmd.redirs.length;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!t.op) cmd.words.push(t);
+    else if (REDIRS.includes(t.op)) {
+      const target = t.op === '2>&1' ? null : tokens[++i];
+      if (target !== null && (!target || target.op)) near(target);
+      cmd.redirs.push({ op: t.op, target });
+    } else if (t.op === '&') throw new Sim('백그라운드 실행(&)은 지원하지 않아요.');
+    else if (t.op === '<<') throw new Sim('여러 줄 입력(<<)은 지원하지 않아요.');
+    else if (t.op === '(') throw new Sim('괄호로 묶는 문법은 지원하지 않아요.');
+    else {
+      if (t.op === ')' || empty()) near(t);
+      pipe.push(cmd);
+      cmd = { words: [], redirs: [] };
+      if (t.op !== '|') { list.push({ pipe, next: t.op }); pipe = []; }
+    }
+  }
+  if (!empty()) list.push({ pipe: [...pipe, cmd], next: ';' });
+  else if (pipe.length || (list.length && list[list.length - 1].next !== ';')) throw new Need('more');
+  return list;
+}
+
+/* 와일드카드 패턴을 정규식으로 바꾼다. 따옴표 안에 있던 글자(lit)는 특별한 뜻 없이 그대로 비교한다. */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function globRe(chars, flags = '') {
+  const src = chars.map(({ c, lit }) => {
+    if (lit) return escapeRe(c);
+    return { '*': '.*', '?': '.', '[': '[', ']': ']' }[c] || escapeRe(c);
+  }).join('').replace(/\[!/g, '[^');
+  try { return new RegExp(`^${src}$`, flags); } catch { return new RegExp(`^${escapeRe(chars.map((x) => x.c).join(''))}$`, flags); }
+}
+const globText = (s, flags) => globRe([...s].map((c) => ({ c })), flags);
+
+/* ── 3. 실행 ─────────────────────────────────────────────── */
+
+const Shell = {
+  sess: (w) => w.tabs[w.tab].stack.at(-1),
+  host: (w) => w.hosts[Shell.sess(w).host],
+  fs: (w) => Shell.host(w).fs,
+  cwd: (w) => Shell.fs(w).path(Shell.sess(w).cwd),
+  home: (user) => (user === 'root' ? '/root' : '/home/' + user),
+  who: (w, name = Shell.sess(w).user) => ({ name, groups: Shell.host(w).users[name] }),
+
+  copy: (w) => ({
+    ...w,
+    hosts: Object.fromEntries(Object.entries(w.hosts).map(([k, h]) => [k, { ...h, fs: h.fs.clone() }])),
+    tabs: w.tabs.map((t) => ({ stack: t.stack.map((s) => ({ ...s })) })),
+  }),
+
+  /* 채점에서 두 명령이 같은 뜻인지 비교할 때 쓴다: 띄어쓰기와 따옴표 차이는 무시한다. */
+  same(a, b) {
+    const flat = (s) => lex(s).map((t) => t.op || t.parts.map((p) => p.t).join('')).join('\u0000');
+    try { return flat(a) === flat(b); } catch { return false; }
+  },
+
+  run(world, line, io = {}) {
+    const r = new Runner(world, io);
+    try {
+      r.line(line);
+    } catch (e) {
+      if (e instanceof Need) return { line, was: world, world, out: r.out, pipes: [], need: e.kind };
+      throw e;
+    }
+    r.w.code = r.code;
+    return { line, was: world, world: r.w, out: r.out, pipes: r.pipes, code: r.code, sim: r.sim, syntax: r.syntax, ...r.ui };
+  },
+};
+
+class Runner {
+  constructor(world, io) {
+    this.w = Shell.copy(world);
+    this.io = io;
+    this.out = [];   // 화면에 찍힌 순서대로: { fd: 1 출력 | 2 오류 | 'in' 사용자의 답 | 'sim' 시뮬레이터 안내, s }
+    this.pipes = []; // 실행한 파이프라인마다 명령별 기록(trace) 배열
+    this.ui = {};    // 터미널이 처리할 일: clear, pager, follow, closed
+    this.asked = 0;
+    this.code = world.code || 0;
+    this.depth = 0;
+  }
+
+  line(line) {
+    let list;
+    try {
+      list = parse(lex(line));
+    } catch (e) {
+      if (e instanceof Syntax) { this.out.push({ fd: 2, s: `${this.bash}: ${e.message}\n` }); this.syntax = true; this.code = 2; return; }
+      if (e instanceof Sim) return this.limit(e.message);
+      throw e;
+    }
+    let go = true;
+    for (const { pipe, next } of list) {
+      if (go) this.pipe(pipe);
+      go = next === '&&' ? this.code === 0 : next === '||' ? this.code !== 0 : true;
+    }
+  }
+
+  get bash() { return Shell.host(this.w).bash; }
+  limit(text) { this.sim = text; this.out.push({ fd: 'sim', s: text }); this.code = 1; }
+
+  pipe(cmds) {
+    let stdin = null; // null이면 키보드(터미널)
+    const traces = Object.assign([], { a: this.snap() });
+    if (!this.depth) this.pipes.push(traces);
+    for (const [i, cmd] of cmds.entries()) {
+      const t = { name: '', argv: [], words: cmd.words, redirs: cmd.redirs, walks: [], acts: [], in: stdin, out: '', err: '', code: 0, next: cmds.slice(i + 1) };
+      traces.push(t);
+      const c = new Ctx(this, t, i < cmds.length - 1 ? 'pipe' : 'tty');
+      try {
+        if (/^[A-Za-z_]\w*=/.test(cmd.words[0]?.raw)) throw new Sim('변수 만들기(이름=값)는 지원하지 않아요.');
+        t.argv = cmd.words.flatMap((w) => this.expand(w));
+        t.code = c.redirect(cmd.redirs) ? c.exec(t.argv) : 1;
+      } catch (e) {
+        if (!(e instanceof Sim)) throw e;
+        t.sim = e.message;
+        t.code = 1;
+        this.limit(e.message);
+        break;
+      }
+      stdin = c.fd[1] === 'pipe' ? t.out : '';
+      this.code = t.code;
+    }
+    traces.b = this.snap();
+  }
+  /* 파이프라인 전후의 상태. 화면은 이 둘을 비교해서 무엇이 바뀌었는지 그린다. */
+  snap() {
+    const { host, user } = Shell.sess(this.w);
+    return { fs: Shell.fs(this.w).clone(), cwd: Shell.cwd(this.w), host, user };
+  }
+
+  /* 단어 하나를 실제 인수들로 펼친다: ~, $변수, 와일드카드 */
+  expand(word) {
+    const user = Shell.sess(this.w).user;
+    const vars = { HOME: Shell.home(user), USER: user, PWD: Shell.cwd(this.w), HOSTNAME: Shell.host(this.w).name, SHELL: '/bin/bash', '?': String(this.code) };
+    const chars = [];
+    word.parts.forEach(({ t, q }, i) => {
+      if (q !== 1 && /`|\$\(/.test(t)) throw new Sim('명령 치환 $( )은 지원하지 않아요.');
+      if (q === 0 && /\{[^{}]*(,|\.\.)[^{}]*\}/.test(t)) throw new Sim('중괄호 묶음 {a,b}은 지원하지 않아요. 이름을 하나씩 띄어 적어 주세요.');
+      if (q === 0 && i === 0) t = t.replace(/^~(?=\/|$)/, vars.HOME);
+      if (q !== 1) t = t.replace(/\$(\w+|\?)|\$\{(\w+)\}/g, (_, a, b) => vars[a || b] ?? '');
+      for (const c of t) chars.push({ c, lit: q !== 0 });
+    });
+    const text = chars.map((x) => x.c).join('');
+    if (!text && word.parts.every((p) => p.q === 0)) return [];
+    if (!chars.some((x) => !x.lit && '*?['.includes(x.c))) return [text];
+    const hits = this.glob(chars);
+    return hits.length ? hits : [text];
+  }
+
+  glob(chars) {
+    const fs = Shell.fs(this.w);
+    const who = Shell.who(this.w);
+    const segs = [[]];
+    for (const x of chars) x.c === '/' ? segs.push([]) : segs.at(-1).push(x);
+    const abs = chars[0].c === '/';
+    let found = [{ ino: abs ? ROOT : Shell.sess(this.w).cwd, path: abs ? '/' : '' }];
+    for (const seg of segs.filter((s) => s.length)) {
+      const wild = seg.some((x) => !x.lit && '*?['.includes(x.c));
+      const re = globRe(seg);
+      found = found.flatMap(({ ino, path }) => {
+        const dir = fs.get(ino);
+        const join = (name) => (path && !path.endsWith('/') ? path + '/' : path) + name;
+        const text = seg.map((x) => x.c).join('');
+        if (!dir.dir || !can(dir, who, wild ? 4 : 1)) return [];
+        if (text === '.' || text === '..') return [{ ino: text === '.' ? ino : dir.up, path: join(text) }];
+        return fs.list(dir)
+          .filter((k) => re.test(k.name) && (k.name[0] !== '.' || seg[0].c === '.'))
+          .map((k) => ({ ino: k.ino, path: join(k.name) }));
+      });
+    }
+    return found.map((f) => f.path);
+  }
+}
+
+/* 명령 하나가 실행되는 동안의 환경. commands.js의 모든 명령이 이 객체(c)를 받는다. */
+class Ctx {
+  constructor(runner, t, sink) {
+    this.r = runner;
+    this.t = t;
+    this.fd = { 1: sink, 2: 'tty' };
+    this.who = Shell.who(runner.w);
+    this.up = runner.script; // 스크립트 안에서 실행 중이면 바깥 명령의 Ctx. 출력은 바깥 명령을 거쳐 나간다.
+  }
+  get w() { return this.r.w; }
+  get s() { return Shell.sess(this.w); }
+  get host() { return Shell.host(this.w); }
+  get fs() { return this.host.fs; }
+  get tty() { return this.fd[1] === 'tty' && (!this.up || this.up.tty); }
+  get cols() { return this.r.io.cols || 80; }
+
+  write(fd, s) {
+    if (!s) return;
+    this.t[fd === 1 ? 'out' : 'err'] += s;
+    const to = this.fd[fd];
+    if (to === 'tty') this.up ? this.up.write(fd, s) : this.r.out.push({ fd, s });
+    else if (typeof to === 'number') this.fs.set(to, { text: this.fs.get(to).text + s, mtime: Date.now() });
+  }
+  out(s) { this.write(1, s); }
+  err(s) { this.write(2, s); }
+  /* 오류를 출력하고 종료 코드를 돌려준다. */
+  fail(s, code = 1) { this.err(s + '\n'); return code; }
+  act(k, data) { this.t.acts.push({ k, ...data }); }
+
+  /* 터미널에서 y/n을 묻는다. 답이 아직 없으면 실행을 멈추고, 답을 받은 뒤 처음부터 다시 계산한다. */
+  ask(q) {
+    this.r.out.push({ fd: 2, s: q });
+    const answer = (this.r.io.answers || [])[this.r.asked++];
+    if (answer === undefined) throw new Need('ask');
+    this.r.out.push({ fd: 'in', s: answer + '\n' });
+    return /^y/i.test(answer);
+  }
+  /* 앞 명령이나 < 로 받은 입력. 둘 다 없으면 키보드 입력을 기다린다. */
+  stdin() {
+    if (this.t.in !== null) return this.t.in;
+    if (this.r.io.stdin === undefined) throw new Need('stdin');
+    return (this.t.in = this.r.io.stdin);
+  }
+
+  walk(path, role) {
+    const w = this.fs.walk(path, this.s.cwd, this.who);
+    const at = (ino) => this.fs.path(ino);
+    this.t.walks.push({ ...w, role, start: at(w.from), hops: w.hops.map((h) => ({ ...h, path: at(h.to) })), stop: w.stop && at(w.stop), end: w.ino && at(w.ino) });
+    if (w.err === 'EACCES') this.deny(this.fs.get(w.stop), 1);
+    return w;
+  }
+  deny(n, bit) {
+    this.act('deny', { path: this.fs.path(n.ino), dir: n.dir, bit, role: roleOf(n, this.who), who: this.who, own: n.own, grp: n.grp, mode: n.mode });
+  }
+  /* 권한이 있으면 true. 없으면 어떤 권한이 막았는지 기록한다. */
+  may(n, bit) {
+    if (can(n, this.who, bit)) return true;
+    this.deny(n, bit);
+    return false;
+  }
+  /* 폴더 안에 항목을 만들거나 지우려면 그 폴더의 쓰기(w)와 실행(x) 권한이 필요하다. */
+  mayEdit(dir) { return this.may(dir, 2) && this.may(dir, 1); }
+  path(ino) { return this.fs.path(ino); }
+
+  create(w, props) {
+    return this.fs.add(w.dir, w.name, { own: this.who.name, grp: this.who.groups[0], mode: props.dir ? 0o775 : 0o664, ...props });
+  }
+
+  /* > >> < 2> 처리. 실제 bash처럼 명령보다 먼저 파일을 열고 비운다. */
+  redirect(redirs) {
+    for (const { op, target } of redirs) {
+      if (op === '2>&1') { this.fd[2] = this.fd[1]; continue; }
+      const names = this.r.expand(target);
+      const name = names[0];
+      const bad = (why) => { this.fail(`${this.r.bash}: ${name}: ${why}`); return false; };
+      if (names.length !== 1) { this.fail(`${this.r.bash}: ${target.raw}: ambiguous redirect`); return false; }
+      const w = this.walk(name, op === '<' ? 'read' : 'write');
+      const n = w.ino && this.fs.get(w.ino);
+      if (op === '<') {
+        if (w.err) return bad(ERR[w.err]);
+        if (!this.may(n, 4)) return bad(ERR.EACCES);
+        this.t.in = n.text;
+        this.t.from = this.path(n.ino);
+        continue;
+      }
+      if (w.err && (w.err !== 'ENOENT' || w.dir === null)) return bad(ERR[w.err]);
+      if (n && n.dir) return bad(ERR.EISDIR);
+      if (n ? !this.may(n, 2) : !this.mayEdit(this.fs.get(w.dir))) return bad(ERR.EACCES);
+      const ino = n ? n.ino : this.create(w, { text: '' });
+      const how = op.endsWith('>>') ? '>>' : '>';
+      const sink = { path: this.path(ino), how, old: n ? n.text : null };
+      if (n && how === '>') this.fs.set(ino, { text: '', size: undefined, mtime: Date.now() });
+      if (op[0] !== '2') { this.fd[1] = ino; this.t.sink = sink; }
+      if (op[0] !== '>') { this.fd[2] = ino; this.t.errSink = sink; }
+    }
+    return true;
+  }
+
+  exec(argv) {
+    if (!argv.length) return 0;
+    const [name, ...args] = ALIAS[argv[0]] ? [...ALIAS[argv[0]].split(' '), ...argv.slice(1)] : argv;
+    this.t.name = name;
+    if (name.includes('/')) return this.script(name, true);
+    const cmd = Object.hasOwn(CMDS, name) && CMDS[name];
+    if (!cmd) {
+      if (REAL_CMDS.includes(name)) throw new Sim(`${name} 명령은 실제 리눅스에 있지만 이 실습에서는 지원하지 않아요.`);
+      return this.fail(`${this.r.bash === 'bash' ? '' : this.r.bash + ': '}${name}: command not found`, 127);
+    }
+    if (args[0] === '--help') { this.r.out.push({ fd: 'sim', s: helpText(name) }); return 0; }
+    try {
+      return cmd.run(args, this) || 0;
+    } catch (e) {
+      if (!(e instanceof Usage)) throw e;
+      this.err(e.message + '\n');
+      return ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1;
+    }
+  }
+
+  /* 셸 스크립트 실행: ./이름 은 실행 권한(x)이, bash 이름 은 읽기 권한(r)만 필요하다. */
+  script(name, needX) {
+    const w = this.walk(name, 'run');
+    const bad = (why, code) => this.fail(`${this.r.bash}: ${name}: ${why}`, code);
+    if (w.err) return bad(ERR[w.err], 127);
+    const n = this.fs.get(w.ino);
+    if (n.dir) return bad(ERR.EISDIR, 126);
+    if ((needX && !this.may(n, 1)) || !this.may(n, 4)) return bad(ERR.EACCES, 126);
+    this.act('run', { path: this.path(n.ino) });
+    if (this.r.depth > 4) throw new Sim('스크립트가 자기 자신을 계속 부르고 있어 멈췄어요.');
+    const { cwd, old } = this.s;
+    const outer = this.r.script;
+    this.r.script = this;
+    this.r.depth++;
+    for (const line of n.text.split('\n')) this.r.line(line);
+    this.r.depth--;
+    this.r.script = outer;
+    Object.assign(this.s, { cwd, old }); // 스크립트 안의 cd는 밖으로 새지 않는다
+    return this.r.code;
+  }
+}

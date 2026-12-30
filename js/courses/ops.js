@@ -1,0 +1,177 @@
+'use strict';
+/* 운영자용 실습: MobaXterm으로 운영·테스트·개발 서버에 접속해 상태를 확인하고 원인을 찾는다. 구조 설명은 basic.js에 있다.
+ * 과정의 중심은 '어느 서버에, 누구 계정으로, 어디에서, 무엇을 하려는가'를 먼저 확인하는 습관이다. */
+
+const GB = 1024 ** 3;
+const byApp = (mode, grp = 'deploy') => ({ own: 'app', grp, mode });
+
+/* 1만 줄 가운데 마지막 100줄에만 로그인 오류 3건이 있다. 앞쪽의 다른 오류는 이미 지나간 일이다. */
+const LOGIN_ERRORS = { 9921: 'ERROR login failed: auth-db connection refused', 9948: 'ERROR login failed: auth-db connection refused', 9987: 'ERROR login failed: too many connections' };
+const OLD_ERRORS = Object.fromEntries(Array.from({ length: 44 }, (_, i) => [137 + i * 211, ['ERROR image resize failed', 'ERROR mail server timeout', 'ERROR coupon expired'][i % 3]]));
+const PROD_LOG = makeLog(10000, { ...OLD_ERRORS, 9960: 'WARN  auth-db connections 98/100', ...LOGIN_ERRORS });
+const lastErrors = (n) => PROD_LOG.trimEnd().split('\n').slice(-n).filter((l) => l.includes('ERROR')).join('\n') + '\n';
+
+/* n달 전: '2026-09' */
+const monthAgo = (n) => { const now = new Date(); const d = new Date(now.getFullYear(), now.getMonth() - n); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
+const appConf = (host) => `server=${host}\nport=8080\nlog_level=info\n`;
+
+/* 작업 내용을 바꾸기 전에 그 서버에서 hostname을 실행했는가 */
+const checkedFirst = (x) => {
+  const change = x.cmds.findIndex((t) => t.sink || t.acts.some((a) => ['copy', 'move', 'del', 'new', 'mode'].includes(a.k)));
+  return change >= 0 && x.cmds.slice(0, change).some((t) => t.name === 'hostname' && t.host === x.cmds[change].host);
+};
+
+COURSES.ops = {
+  name: '운영자용 실습', env: 'moba', user: 'ops', tabs: ['prod01', 'dev01', 'test01'],
+  hosts: Object.fromEntries(['prod01', 'dev01', 'test01'].map((name) => [name, {
+    bash: '-bash',
+    users: { root: ['root'], ops: ['ops', 'deploy'], app: ['app'] },
+    disks: [{ dev: '/dev/sda2', size: 50 * GB, base: 14 * GB, at: '/' }, { dev: '/dev/sdb1', size: 100 * GB, base: name === 'prod01' ? 4 * GB : 0, at: '/app' }],
+    live: { '/app/logs/app.log': ['INFO  GET /login 200 31ms', 'INFO  GET /cart 200 18ms', ...(name === 'prod01' ? ['ERROR login failed: too many connections'] : []), 'INFO  POST /orders 201 64ms', 'WARN  slow query 1204ms', 'INFO  GET /items/88 200 22ms'] },
+    fs: (host) => ({
+      app: D({
+        backup: D({}, byApp(0o775)),
+        config: D({
+          'app.conf': F(appConf(host), byApp(0o664)),
+          'cache.conf': F('ttl=300\n', byApp(0o640, 'app')),
+          'db.conf': F('pool=100\n', { own: 'root', mode: 0o644 }),
+        }, byApp(0o775)),
+        data: D({ 'products.db': F('', { ...byApp(0o640), size: 9.2 * GB }) }, byApp(0o755)),
+        logs: D(host === 'prod01' ? {
+          'app.log': F(PROD_LOG, byApp(0o640)),
+          archive: D(Object.fromEntries([30.6, 27.9, 22.2].map((gb, i) => [`app-${monthAgo(3 - i)}.log`, F('', { ...byApp(0o640), size: gb * GB })])), byApp(0o755)),
+          'batch.log': F('', { ...byApp(0o640), size: 0.7 * GB }),
+        } : { 'app.log': F(makeLog(300), byApp(0o640)) }, byApp(0o755)),
+      }, byApp(0o775)),
+    }),
+  }])),
+  free: {},
+  units: [
+    {
+      no: '01', name: '어느 서버인지 확인하기', sum: 'hostname, whoami, pwd, ssh',
+      steps: [
+        {
+          title: '내 PC가 아니라 서버에서 실행돼요',
+          body: ['운영 업무에서는 내 PC의 MobaXterm으로 멀리 있는 서버에 접속해서 일해요. **터미널에 입력한 명령은 내 PC가 아니라 접속한 서버에서 실행돼요.** 왼쪽 파일 목록도 서버에 있는 파일이에요.',
+            '위쪽 탭은 저마다 다른 서버예요. 명령어 문법은 개발할 때와 똑같지만, 운영 서버에서 한 실수는 실제 고객에게 영향을 줘요.'],
+          demo: 'hostname',
+        },
+        {
+          title: '일을 시작하기 전 세 가지 확인',
+          story: '접속하자마자 **어느 서버에, 누구 계정으로, 어디에** 있는지 확인하는 습관을 들여요. `hostname`, `whoami`, `pwd`를 차례로 입력해 위의 **지금 나는?** 표를 채우세요.',
+          goals: [
+            { t: '어느 서버인가요? `hostname`', ok: (x) => x.ran('hostname') },
+            { t: '누구의 계정인가요? `whoami`', ok: (x) => x.ran('whoami') },
+            { t: '어느 폴더에 있나요? `pwd`', ok: (x) => x.ran('pwd') },
+          ],
+          hints: ['명령을 하나씩 입력하고 Enter를 누르세요.'],
+          answer: ['hostname', 'whoami', 'pwd'],
+          after: '탭이나 서버를 옮기면 **지금 나는?** 표가 다시 비워져요. 서버가 바뀌면 다시 확인해야 하니까요.',
+        },
+        {
+          title: '설정 변경, 어느 서버에서 할까요?',
+          story: '**개발 서버(`dev01`)**의 `/app/config/app.conf` 맨 끝에 `debug=true`를 한 줄 추가해 달라는 요청이 왔어요. 지금 접속한 서버가 맞는지부터 확인하세요.',
+          goals: [
+            { t: '`dev01`의 설정 끝에 `debug=true`가 추가됐다', ok: (x) => x.on('dev01').text('/app/config/app.conf') === appConf('dev01') + 'debug=true\n', now: (x) => (x.on('dev01').text('/app/config/app.conf').startsWith(appConf('dev01')) ? 'dev01의 설정이 아직 그대로예요' : 'dev01의 원래 설정이 사라졌어요. 되돌리기로 살릴 수 있어요') },
+            { t: '운영 서버 `prod01`의 설정은 바뀌지 않았다', ok: (x) => x.on('prod01').text('/app/config/app.conf') === appConf('prod01'), now: () => '운영 서버의 설정이 바뀌었어요. 고객이 쓰는 서비스에 영향을 줘요' },
+          ],
+          rules: [{ t: '바꾸기 전에 그 서버에서 `hostname`으로 확인하기', ok: checkedFirst, now: () => '바꾸기 전에 서버를 확인한 기록이 없어요' }],
+          hints: ['`hostname`을 입력해 보세요. 지금 어느 서버인가요?', '위쪽의 `dev01` 탭을 누르거나 `ssh dev01`을 입력하면 개발 서버로 갈 수 있어요.', '`dev01`에서 `hostname`으로 확인한 뒤 `echo "debug=true" >> /app/config/app.conf`를 입력하세요.'],
+          answer: ['hostname', 'ssh dev01', 'hostname', 'echo "debug=true" >> /app/config/app.conf', 'cat /app/config/app.conf'],
+          react: (x, r) => (r.pipes.at(-1)?.some((t) => t.sink) && x.host === 'prod01' ? '방금 바꾼 곳은 **운영 서버 `prod01`**이에요. 실제 업무였다면 고객이 쓰는 서비스가 바뀌었을 거예요. 되돌린 다음 서버부터 확인해 보세요.' : null),
+          after: '명령은 맞았어도 서버가 틀리면 사고가 돼요. 탭 이름만 믿지 말고 `hostname`으로 한 번 더 확인하세요.',
+        },
+      ],
+    },
+    {
+      no: '02', name: '로그로 원인 찾기', sum: 'tail, tail -f, grep',
+      steps: [
+        {
+          title: '실시간으로 쌓이는 로그 보기',
+          why: '서비스가 지금 살아 있는지 알려면 로그가 계속 쌓이는지 보면 돼요.',
+          what: '`tail -f /app/logs/app.log`를 입력하세요. `-f`는 따라간다(follow)는 뜻으로, 끝나지 않고 새 줄을 계속 보여줘요. 몇 줄 지켜본 뒤 **Ctrl+C로 멈추세요.**',
+          read: '몇 초마다 새 줄이 나타나요. Ctrl+C는 보는 것만 멈출 뿐, 서비스나 로그에는 영향을 주지 않아요.',
+          use: '뒤에 `| grep ERROR`를 이으면 새로 생기는 오류만 골라서 지켜볼 수 있어요.',
+          cmd: 'tail -f /app/logs/app.log', ok: (x) => x.cmds.some((t) => t.name === 'tail' && t.argv.some((a) => /^-\w*f/.test(a)) && !t.code),
+        },
+        {
+          title: '로그인이 안 된다는 문의',
+          story: '고객이 방금부터 로그인할 수 없대요. `/app/logs/app.log`는 1만 줄이고 예전 오류도 섞여 있어요. **최근 100줄에서 `ERROR`가 들어 있는 줄만** 출력해 원인을 찾으세요.',
+          goals: [{ t: '최근 100줄의 ERROR 3건만 출력했다', ok: (x) => x.outs.includes(lastErrors(100)), now: (x) => { const n = (x.outs.at(-1)?.match(/ERROR/g) || []).length; return n > 3 ? `ERROR가 ${n}건 나왔어요. 예전 오류까지 섞여 있어요` : '아직 ERROR 3건이 출력되지 않았어요'; } }],
+          hints: ['먼저 최근 100줄로 줄이고, 그 안에서 오류를 골라요.', '앞 명령의 출력을 다음 명령으로 보내는 기호는 `|`예요.', '`tail -n 100 /app/logs/app.log | grep ERROR`를 입력하세요.'],
+          answer: ['tail -n 100 /app/logs/app.log | grep ERROR'],
+          after: '로그인용 데이터베이스(`auth-db`)의 연결이 꽉 찬 것이 원인이에요. 전체 로그에서 찾으면 예전 오류 44건이 섞여서 원인을 놓치기 쉬워요.',
+        },
+      ],
+    },
+    {
+      no: '03', name: '디스크 용량 확인하기', sum: 'df, du',
+      steps: [
+        {
+          title: '남은 공간 확인하기',
+          why: '디스크가 꽉 차면 로그도, 주문 기록도 저장하지 못해서 서비스가 멈출 수 있어요.',
+          what: '`df -h`를 입력하세요. *disk free*의 줄임말이고, `-h`는 G, M처럼 사람이 읽기 쉬운 단위로 보여줘요.',
+          read: '`Use%`를 보세요. `/app`이 95%예요. 어떤 폴더가 이렇게 많이 차지하는지 찾아야 해요.',
+          cmd: 'df -h', ok: (x) => x.ran('df'),
+        },
+        {
+          title: '무엇이 공간을 차지하는지 재기',
+          why: '`df`는 디스크 전체만 보여줘요. 어느 폴더가 큰지는 `du`로 재요.',
+          what: '`du -sh /app/*`를 입력하세요. *disk usage*의 줄임말이에요. `-s`는 폴더마다 합계만, `/app/*`는 `/app` 안의 모든 항목을 뜻해요.',
+          read: '왼쪽이 크기예요. `/app/logs`가 82G로 가장 커요. 원인에 한 걸음 가까워졌어요.',
+          cmd: 'du -sh /app/*', ok: (x) => x.outs.some((o) => /82G\s+\S*logs/.test(o)),
+        },
+        {
+          title: '디스크가 95%까지 찼어요',
+          story: '운영 서버의 `/app` 디스크가 95%까지 찼다는 알림이 왔어요. `/app`부터 한 단계씩 좁혀 가며 **가장 많은 공간을 차지하는 폴더를 끝까지 찾아** 그 안으로 이동하세요. 확인만 하고 지우지는 마세요.',
+          goals: [
+            { t: '가장 많이 차지하는 폴더로 이동하기', ok: (x) => x.host === 'prod01' && x.cwd === '/app/logs/archive', now: (x) => `지금은 ${x.cwd}` },
+            { t: '아무것도 지우지 않았다', ok: (x) => x.names('/app/logs/archive').length === 3 && x.has('/app/data/products.db'), now: () => '파일이 지워졌어요. 되돌리기로 살릴 수 있어요' },
+          ],
+          rules: [{ t: '`du`로 크기를 확인하기', ok: (x) => x.ran('du'), now: () => '아직 `du`를 실행하지 않았어요' }],
+          hints: ['`/app/*`를 재 보고, 가장 큰 폴더 안을 다시 재 보세요.', '`du -sh /app/logs/*`로 한 단계 더 들어가 보세요.', '`cd /app/logs/archive`로 이동하세요.'],
+          answer: ['df -h', 'du -sh /app/*', 'du -sh /app/logs/*', 'cd /app/logs/archive', 'ls -lh'],
+          after: '지난 석 달 치 로그가 81G를 차지하고 있었어요. 실제 업무에서는 여기서 바로 지우지 않고, 보관 기간과 백업 여부를 담당자에게 확인한 뒤 정리해요.',
+        },
+      ],
+    },
+    {
+      no: '04', name: '권한 안에서 안전하게 바꾸기', sum: '권한 확인, 백업, 한 줄 추가',
+      steps: [
+        {
+          title: '수정이 안 되는 건 고장이 아니에요',
+          body: ['운영 서버에서는 계정마다 할 수 있는 일이 정해져 있어요. 내 계정(`ops`)으로 접속했어도 모든 파일을 고칠 수는 없어요.',
+            '막혔을 때 억지로 뚫으려 하지 말고 **파일의 소유자와 그룹, 그리고 내가 속한 그룹**을 먼저 확인하세요. 내 그룹은 `id`로 볼 수 있어요.'],
+          demo: 'ls -l /app/config',
+        },
+        {
+          title: '점검 안내 켜기',
+          story: '`/app/config`의 설정 파일 세 개 중에서 **내 계정으로 고칠 수 있는 파일**을 찾으세요. 먼저 `/app/backup`에 같은 이름으로 복사해 두고, 원래 파일 맨 끝에 `maintenance=on`을 한 줄 추가하세요.',
+          goals: [
+            { t: '고칠 수 있는 파일의 원본이 `/app/backup`에 있다', ok: (x) => x.text('/app/backup/app.conf') === appConf('prod01'), now: (x) => (x.has('/app/backup/app.conf') ? '백업에 바뀐 내용이 들어 있어요. 바꾸기 전에 복사해야 해요' : `backup 안: ${x.names('/app/backup').join(', ') || '비어 있음'}`) },
+            { t: '설정 끝에 `maintenance=on`이 추가됐다', ok: (x) => x.text('/app/config/app.conf') === appConf('prod01') + 'maintenance=on\n', now: (x) => ((x.text('/app/config/app.conf') || '').startsWith(appConf('prod01')) ? '아직 추가되지 않았어요' : '원래 설정이 사라졌어요. 되돌리기로 살릴 수 있어요') },
+          ],
+          rules: [{ t: '바꾸기 전에 `hostname`으로 서버 확인하기', ok: checkedFirst, now: () => '바꾸기 전에 서버를 확인한 기록이 없어요' }],
+          hints: ['`ls -l /app/config`에서 그룹에 쓰기(w) 권한이 있는 파일을 찾고, `id`로 내 그룹을 확인하세요.', '`app.conf`는 `deploy` 그룹이 고칠 수 있고, 나는 `deploy`에 속해 있어요.', '`cp /app/config/app.conf /app/backup/` 다음에 `echo "maintenance=on" >> /app/config/app.conf`를 입력하세요.'],
+          answer: ['hostname', 'ls -l /app/config', 'id', 'cp /app/config/app.conf /app/backup/', 'echo "maintenance=on" >> /app/config/app.conf', 'cat /app/config/app.conf'],
+          after: '바꾸기 전에 백업부터 만들어 두면 문제가 생겨도 바로 되돌릴 수 있어요. 운영 서버에는 되돌리기 버튼이 없으니까요.',
+        },
+      ],
+    },
+    {
+      no: '종합', name: '새벽 장애 대응', sum: '확인하고, 찾고, 기록하기',
+      steps: [{
+        title: '장애 기록 남기기', solo: true,
+        story: '새벽에 로그인 장애 연락을 받았어요. 운영 서버에서 `/app/logs/app.log`의 **최근 200줄 중 `ERROR`가 있는 줄**을 홈 폴더의 `incident.txt`에 저장하세요. 그 파일 **맨 끝에 `checked by ops`**를 한 줄 덧붙이고, **나는 읽고 쓰고 그룹은 읽기만** 할 수 있게 하세요.',
+        goals: [
+          { t: '`incident.txt`에 최근 오류와 확인 기록이 있다', ok: (x) => x.on('prod01').text('/home/ops/incident.txt') === lastErrors(200) + 'checked by ops\n', now: (x) => { const t = x.on('prod01').text('/home/ops/incident.txt'); return t === undefined ? 'prod01의 홈 폴더에 incident.txt가 아직 없어요' : `지금은 ${chunks(t).length}줄이고, 마지막 줄은 ‘${plain(chunks(t).at(-1) || '비어 있음').slice(0, 40)}’이에요`; } },
+          { t: '권한이 소유자 rw, 그룹 r, 그 외 없음', ok: (x) => x.on('prod01').mode('/home/ops/incident.txt') === '640', now: (x) => (x.on('prod01').has('/home/ops/incident.txt') ? `지금 권한은 ${x.on('prod01').mode('/home/ops/incident.txt')}` : '') },
+        ],
+        rules: [{ t: '기록하기 전에 `hostname`으로 서버 확인하기', ok: checkedFirst, now: () => '기록하기 전에 서버를 확인한 기록이 없어요' }],
+        hints: ['`tail`, `|`, `grep`, `>`를 한 줄로 이어 보세요.', '덧붙일 때는 `>>`를 써야 먼저 저장한 오류가 남아요.', '권한은 `640`이에요.'],
+        answer: ['hostname', 'tail -n 200 /app/logs/app.log | grep ERROR > incident.txt', 'echo "checked by ops" >> incident.txt', 'chmod 640 incident.txt', 'cat incident.txt', 'ls -l incident.txt'],
+        after: '확인하고, 좁히고, 기록까지 남겼어요. 장애가 끝난 뒤 원인을 돌아볼 때 이 기록이 큰 도움이 돼요.',
+      }],
+    },
+  ],
+};

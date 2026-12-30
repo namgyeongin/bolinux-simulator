@@ -1,0 +1,434 @@
+'use strict';
+/* 홈 화면, 실습 화면, 진행 기록
+ * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습 */
+
+/* 진행 기록과 화면 설정은 이 브라우저에만 저장한다. 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
+const saved = () => { try { return JSON.parse(localStorage.getItem('linux-cli-lab')) || {}; } catch { return {}; } };
+const store = { done: {}, motion: true, gui: true, guide: true, last: '', ...saved() };
+const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
+
+const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
+const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.final ? '종합 미션' : s.solo ? '독립 실습' : '미션');
+const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
+const snapOf = (w) => ({ fs: Shell.fs(w), cwd: Shell.cwd(w), host: Shell.sess(w).host, user: Shell.sess(w).user });
+const pathOf = (w) => w.tabs[w.tab].stack.map((s) => s.host); // 거쳐 온 서버들
+
+/* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)는 현재 폴더 이름만 보여준다. */
+function promptOf(w) {
+  const { user, host } = Shell.sess(w);
+  const cwd = Shell.cwd(w);
+  const home = Shell.home(user);
+  const end = user === 'root' ? '# ' : '$ ';
+  if (Shell.host(w).bash !== 'bash') return `[${user}@${host} ${cwd === home ? '~' : esc(nameOf(cwd))}]${end}`;
+  return `<b class="a1 a32">${user}@${host}</b>:<b class="a1 a34">${esc(cwd === home || cwd.startsWith(home + '/') ? '~' + cwd.slice(home.length) : cwd)}</b>${end}`;
+}
+
+/* 파일이나 접속 위치가 달라졌는가. 노드는 바뀔 때마다 새 객체가 되므로 참조만 비교하면 된다. */
+const changed = (p, q) => JSON.stringify(p.tabs) !== JSON.stringify(q.tabs)
+  || Object.keys(p.hosts).some((h) => p.hosts[h].fs.nodes.size !== q.hosts[h].fs.nodes.size || [...q.hosts[h].fs.nodes].some(([k, n]) => p.hosts[h].fs.nodes.get(k) !== n));
+
+const sshBanner = (host, user) => `<div class="m-hello"><p>• MobaXterm •</p><p>SSH session to <b>${user}@${host}</b></p><ul><li>Direct SSH<i>✓</i></li><li>SSH-browser<i>✓</i></li><li>X11-forwarding<i>✗</i></li></ul></div>`;
+
+function makeFrame(course, { root, world, onTab }) {
+  if (course.env === 'vscode') return new CodeFrame({ root: root || course.root, base: Shell.fs(world) });
+  if (course.env === 'moba') return new MobaFrame({ tabs: course.tabs, onTab });
+  return new UbuntuFrame();
+}
+
+/* ── 실습 화면 ───────────────────────────────────────────── */
+
+class Lab {
+  constructor(id, u, s) {
+    const course = COURSES[id];
+    const unit = u < 0 ? { name: '자유 실습', steps: [{ title: '마음껏 실험해 보세요', free: true }], ...course.free } : course.units[u];
+    Object.assign(this, { id, u, s, course, unit, step: unit.steps[s], key: `${id}/${u + 1}/${s + 1}` });
+    // 독립 실습은 보조 화면을 끄고 시작한다. 켤 수는 있지만 평소 설정에는 저장하지 않는다.
+    this.view = this.step.solo ? { motion: false, gui: false, guide: true } : store;
+
+    this.el = el(`<div class="lab ${course.env}">
+      <header class="bar">
+        <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
+        <label class="where"><span>${course.name}</span><select aria-label="단원 고르기">${course.units.map((x, i) => `<option value="${i}" ${i === u ? 'selected' : ''}>${/^\d/.test(x.no) ? x.no + ' ' : ''}${x.name}</option>`).join('')}<option value="-1" ${u < 0 ? 'selected' : ''}>자유 실습</option></select>${icon('down', 14)}</label>
+        <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
+        <div class="sim" role="group" aria-label="시뮬레이터 기능"><em>시뮬레이터 기능</em><button data-do="undo" title="실제 리눅스에는 없는 학습용 기능이에요">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요">${icon('reset')}처음 상태로</button></div>
+        <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(course.env === 'ubuntu' ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
+      </header>
+      <aside class="guide" aria-label="해설과 미션"></aside>
+      <button class="unfold" data-view="guide" title="해설 펼치기">${icon('right')}<span>해설</span></button>
+    </div>`);
+    this.guide = $('.guide', this.el);
+    this.motion = new Motion({ show: (which) => this.show(which) });
+    this.win = course.env === 'ubuntu' ? new WinExplorer() : null;
+    this.el.append(...[this.motion.el, this.win && this.win.el].filter(Boolean));
+    this.el.addEventListener('click', (e) => this.onClick(e));
+    $('select', this.el).addEventListener('change', (e) => { location.hash = e.target.value < 0 ? `#/${id}/free` : linkOf(id, Number(e.target.value), 0); });
+  }
+
+  /* 시작 상태를 새로 만든다. 단계에 들어올 때와 '처음 상태로'를 누를 때 부른다. */
+  begin() {
+    const { course, unit, step } = this;
+    this.terms?.forEach((t) => t.destroy());
+    this.frame?.el.remove();
+    this.world = Lesson.start(course, unit, step);
+    Object.assign(this, { log: [], past: [], known: {}, passed: false, checked: false, fit: unit.win !== false });
+    this.frame = makeFrame(course, { root: step.root || unit.root, world: this.world, onTab: (i) => this.openTab(i) });
+    this.terms = this.world.tabs.map((tab, i) => new Terminal({
+      world: () => ({ ...this.world, tab: i }),
+      prompt: () => promptOf({ ...this.world, tab: i }),
+      run: (line, io) => this.run(line, io),
+      live: (path) => Shell.host(this.world).live?.[path],
+      cancel: () => this.say(null),
+    }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
+    this.frame.attach(this.terms);
+    this.guide.after(this.frame.el);
+    this.drawGuide();
+    this.layout();
+    this.rest();
+    this.term.focus();
+  }
+  get term() { return this.terms[this.world.tab]; }
+
+  /* ── 명령 실행 ── */
+  run(line, io) {
+    const res = Shell.run(this.world, line, io);
+    this.say(coach(res));
+    if (res.need) return res;
+    const before = this.world;
+    this.world = res.world;
+    this.log.push(res);
+    if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line, known: { ...this.known } });
+    if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 연결했어요.' });
+    this.learn(res);
+    this.play(res);
+    this.check();
+    this.buttons();
+    return res;
+  }
+
+  /* 모션그래픽과 탐색기에 결과를 넘긴다. */
+  play(res) {
+    const { pipes } = res;
+    if (!pipes.length) return;
+    const traces = pipes.flat();
+    const acts = traces.flatMap((t) => [...t.acts, ...(t.sink ? [{ k: 'sink', path: t.sink.path, how: t.sink.how }] : [])]);
+    this.shot = { a: pipes[0].a, b: pipes.at(-1).b, acts, name: traces.at(-1).name };
+    const kind = pipes.map(sceneKind).filter(Boolean).at(-1);
+    // 탐색기는 대응되는 동작에만 보여준다: 폴더와 파일 다루기, 파일 하나 읽기, 결과를 파일로 저장하기.
+    // 파이프나 권한처럼 Windows와 비교하면 오해하기 쉬운 동작에서는 접고, 오타처럼 무관한 입력에서는 그대로 둔다.
+    const t = traces.at(-1);
+    if (!['word', 'who', undefined].includes(kind) && !(t.name === 'echo' && !t.sink)) this.fit = kind === 'tree' || (kind === 'flow' && pipes.at(-1).length === 1 && (!!t.sink || ['cat', 'head', 'tail', 'less'].includes(t.name)));
+    this.layout();
+    const scenes = scenesOf(res, {
+      target: this.step.target, title: this.said ? this.said.title : '', hosts: this.course.tabs || Object.keys(this.world.hosts),
+      path: pathOf(res.world), was: pathOf(res.was), remote: this.course.env !== 'ubuntu',
+    });
+    if (scenes.length) this.motion.load({ line: res.line, scenes });
+    else this.show('b');
+  }
+  /* 명령을 실행하지 않을 때의 모습: 지금 어디에 있는지 보여준다. */
+  rest(say = '명령을 입력하면 무슨 일이 일어나는지 여기서 보여줘요.') {
+    const now = snapOf(this.world);
+    this.shot = { a: now, b: now, acts: [], name: '' };
+    this.motion.load({ scenes: [(m, box) => treeScene(m, box, { a: now, b: now, target: this.step.target, title: `지금은 ${ticks(now.cwd)}에 있어요. ${say}` })] }, true);
+    this.buttons();
+  }
+  show(which) {
+    const { a, b, acts, name } = this.shot;
+    const view = which === 'a' ? { a, b: a, acts: [], name: '' } : { a, b, acts, name };
+    this.win?.update(view);
+    this.frame.update({ ...(this.win ? this.shot : view), world: this.world });
+  }
+
+  openTab(i) {
+    this.world = { ...this.world, tab: i };
+    this.known = {};
+    const now = snapOf(this.world);
+    this.shot = { a: now, b: now, acts: [], name: '' };
+    this.motion.load({ scenes: [(m, box) => hostScene(m, box, { hosts: this.course.tabs, path: pathOf(this.world), remote: true })] }, true);
+    this.drawKnown();
+    this.term.refit();
+    this.term.focus();
+  }
+
+  undo() {
+    const last = this.past.pop();
+    if (!last) return;
+    this.world = last.world;
+    this.log.length = last.count;
+    this.known = last.known;
+    this.term.closePager();
+    this.term.note(`${ticks(last.line)} 실행 전으로 되돌렸어요. 실제 리눅스에는 없는 기능이에요.`);
+    this.term.ready();
+    this.say(null);
+    this.rest('마지막 명령을 실행하기 전 상태로 돌아왔어요.');
+    this.drawKnown();
+    this.check();
+    this.term.focus();
+  }
+
+  /* ── 채점 ── */
+  check(pressed = false) {
+    const { step } = this;
+    if (step.free) return;
+    if (step.demo) { if (this.log.length) this.pass(); return; }
+    if (pressed) this.checked = true;
+    const result = Lesson.judge(step, this.world, this.log);
+    if (step.cmd) { if (result.ok) this.pass(); return; }
+    if (!step.solo || pressed) this.drawGoals(result);
+    if (result.ok && (!step.solo || pressed)) this.pass();
+    if (pressed && !result.ok) $('.goals', this.guide).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  pass() {
+    if (this.passed) return;
+    this.passed = true;
+    store.done = { ...saved().done, ...store.done, [this.key]: 1 }; // 다른 탭에서 마친 단계도 잃지 않는다
+    save();
+    $('.steps .now', this.el)?.classList.add('done');
+    this.el.classList.add('passed');
+    this.drawDone();
+  }
+
+  /* 운영 과정의 확인표: 서버, 계정, 위치는 명령으로 직접 확인해야 채워지고, 서버가 바뀌면 다시 비워진다. */
+  learn(res) {
+    for (const act of res.pipes.flat().flatMap((t) => t.acts)) {
+      if (act.k === 'ssh') this.known = {};
+      if (act.k === 'host') this.known.host = act.name;
+      if (act.k === 'who') this.known.user = act.name;
+      if (act.k === 'pwd') this.known.cwd = act.path;
+      if (act.k === 'cd') this.known.cwd = act.to;
+    }
+    this.drawKnown();
+  }
+
+  /* ── 화면 그리기 ── */
+  layout() {
+    const { motion, gui, guide } = this.view;
+    Object.assign(this.el.dataset, { motion: motion ? 'on' : 'off', gui: gui ? 'on' : 'off', guide: guide ? 'on' : 'off', fit: this.fit ? 'yes' : 'no' });
+    for (const b of $$('.views [data-view]', this.el)) b.setAttribute('aria-checked', !!this.view[b.dataset.view]);
+    this.terms.forEach((t) => t.refit());
+  }
+  toggle(name) {
+    this.view[name] = !this.view[name];
+    if (this.view === store) save();
+    this.layout();
+    this.refit();
+    this.term.focus();
+  }
+  refit() { this.motion.refit(); this.terms.forEach((t) => t.refit()); }
+  buttons() {
+    const b = $('[data-do=undo]', this.el);
+    b.disabled = !this.past.length;
+    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 리눅스에는 없는 학습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
+  }
+
+  onClick(e) {
+    const b = e.target.closest('[data-do], [data-view]');
+    if (!b) return;
+    if (b.dataset.view) return this.toggle(b.dataset.view);
+    ({
+      undo: () => this.undo(),
+      reset: () => { this.el.classList.remove('passed'); this.begin(); },
+      demo: () => { this.term.focus(); this.term.demo(this.step.demo); },
+      check: () => this.check(true),
+      hint: () => { this.hints++; this.drawHints(); },
+      answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
+    })[b.dataset.do]();
+  }
+
+  /* 방금 실행한 명령의 해설 */
+  say(c) {
+    this.said = c;
+    const box = $('.coach', this.guide);
+    box.className = `coach ${c ? c.tone : 'none'}`;
+    box.innerHTML = c ? `<h2>${icon({ ok: 'check', info: 'bulb', bad: 'search' }[c.tone], 15)}${rich(c.title)}</h2><p>${rich(c.text)}</p>` : '';
+  }
+
+  drawGuide() {
+    const { step, unit, u, s, id, course } = this;
+    const say = (title, text, extra = '') => (text ? `<h2>${title}</h2><p>${rich(text)}</p>${extra}` : '');
+    const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
+    const body = step.free ? this.freeHtml()
+      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}<div class="g-cmd">${tokensHtml(step.demo)}</div><div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>`
+      : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, `<div class="g-cmd">${tokensHtml(step.cmd)}</div>${parts('what')}`)}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
+      : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}<div class="goals"></div><ol class="hints"></ol><div class="acts"><button class="main" data-do="check">정답 확인</button><button data-do="hint">${icon('bulb', 15)}<span></span></button></div>${step.solo ? '<p class="fine">보조 화면을 끄고 터미널 출력만으로 풀어 보세요. 필요하면 위에서 다시 켤 수 있어요.</p>' : ''}`;
+    const prev = s ? linkOf(id, u, s - 1) : u > 0 ? linkOf(id, u - 1, course.units[u - 1].steps.length - 1) : '';
+    this.guide.innerHTML = `<div class="g-scroll">
+        <p class="g-kind ${step.demo ? 'c' : step.cmd ? 'g' : 'm'}">${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
+        <h1>${rich(step.title)}</h1>
+        ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
+        ${body}<div class="won" hidden></div>
+      </div>
+      <div class="coach none" aria-live="polite"></div>
+      ${u < 0 ? '' : `<nav class="g-nav"><a class="${prev ? '' : 'off'}" ${prev ? `href="${prev}"` : 'aria-hidden="true"'}>${icon('back', 14)}이전</a><span>${s + 1} / ${unit.steps.length}</span><a class="next" href="${this.nextLink()}">${this.isLast() ? '홈으로' : '다음'}${icon('forward', 14)}</a></nav>`}`;
+    this.hints = 0;
+    this.drawKnown();
+    if (step.goals) { this.drawGoals(step.solo ? null : Lesson.judge(step, this.world, [])); this.drawHints(); }
+  }
+  isLast() { return this.s === this.unit.steps.length - 1 && this.u === this.course.units.length - 1; }
+  nextLink() { return this.isLast() ? '#/' : this.s < this.unit.steps.length - 1 ? linkOf(this.id, this.u, this.s + 1) : linkOf(this.id, this.u + 1, 0); }
+
+  /* 실행 결과(목표)와 풀이 조건을 따로 보여준다. 정답 확인을 누른 뒤에는 목표와 다른 점도 적는다. */
+  drawGoals(result) {
+    const { step } = this;
+    const list = (title, items, key) => (items && items.length ? `<h2>${title}</h2><ul>${items.map((g, i) => {
+      const r = result && result[key][i];
+      return `<li class="${r && r.ok ? 'ok' : r && this.checked ? 'no' : ''}"><i>${r && r.ok ? icon('check', 12) : ''}</i><span>${rich(g.t)}${r && this.checked && r.now ? `<small>${rich(r.now)}</small>` : ''}</span></li>`;
+    }).join('')}</ul>` : '');
+    $('.goals', this.guide).innerHTML = list('목표', step.goals, 'goals') + list('풀이 조건', step.rules, 'rules');
+    $('.coach .more', this.guide)?.remove();
+    const react = step.react && this.log.length && step.react(Lesson.look(this.world, this.log), this.log.at(-1));
+    if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
+  }
+  drawHints() {
+    const { hints, answer } = this.step;
+    $('.hints', this.guide).innerHTML = hints.slice(0, this.hints).map((h) => `<li>${rich(h)}</li>`).join('') + (this.hints > hints.length ? `<li class="sol"><b>풀이 예시</b>${answer.map((a) => `<code>${esc(a)}</code>`).join('')}</li>` : '');
+    const b = $('[data-do=hint]', this.guide);
+    b.hidden = this.hints > hints.length;
+    $('span', b).textContent = this.hints < hints.length ? `힌트 ${this.hints + 1}/${hints.length}` : '풀이 보기';
+    $('.hints li:last-child', this.guide)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  drawDone() {
+    const { step } = this;
+    const box = $('.won', this.guide);
+    if (!step.goals) return; // 개념과 따라 하기는 해설 카드와 [다음] 버튼이면 충분하다
+    const again = (step.compare || []).map(([t, body, note]) => `<div><b>${esc(t)}</b><pre>${esc(body)}</pre><em>${esc(note)}</em></div>`).join('');
+    box.innerHTML = `<h2>${icon('check', 15)}${step.final ? '과정을 모두 마쳤어요' : '해결했어요'}</h2>${step.after ? `<p>${rich(step.after)}</p>` : ''}${again ? `<div class="versus">${again}</div>` : ''}${step.answer ? `<button data-do="answer">풀이 예시 보기</button><div class="sol" hidden>${step.answer.map((a) => `<code>${esc(a)}</code>`).join('')}</div>` : ''}<a class="main" href="${this.nextLink()}">${this.isLast() ? '홈으로' : '다음 단계로'}${icon('forward', 14)}</a>`;
+    box.hidden = false;
+    requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+  drawKnown() {
+    const box = $('.known div', this.guide);
+    if (!box) return;
+    const { host, user, cwd } = this.known;
+    [['어느 서버에', host], ['누구 계정으로', user], ['어느 폴더에서', cwd]].forEach(([label, value], i) => {
+      const old = box.children[i];
+      if (old && old.value === value) return; // 바뀐 칸만 다시 그려서 명령마다 깜빡이지 않게 한다
+      const cell = el(`<span class="${value ? 'yes' : ''} ${!i && value ? serverOf(value) : ''}"><em>${label}</em><b>${value ? esc(value) : '?'}</b></span>`);
+      cell.value = value;
+      old ? old.replaceWith(cell) : box.append(cell);
+    });
+  }
+  freeHtml() {
+    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id'], '서버': this.course.env === 'moba' ? ['hostname', 'ssh', 'df', 'du'] : [], '화면': ['clear', 'history', 'help'] };
+    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p>${Object.entries(groups).filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
+  }
+
+  destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }
+}
+
+/* ── 홈 ──────────────────────────────────────────────────── */
+
+/* 실제 화면 부품으로 만든 과정 미리 보기. 정해 둔 크기로 그린 다음 카드에 맞게 줄인다. */
+function preview(id, lines, view = {}) {
+  const course = COURSES[id];
+  const unit = { ...course.free, ...view };
+  let world = Lesson.start(course, unit, {});
+  const frame = makeFrame(course, { world, onTab() {} });
+  const terms = world.tabs.map((tab, i) => new Terminal({ world: () => world, prompt: () => promptOf({ ...world, tab: i }), run: (line, io) => { const r = Shell.run(world, line, { ...io, cols: 80 }); world = r.world; return r; } }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
+  frame.attach(terms);
+  const box = el('<div class="shot" aria-hidden="true" inert><div></div></div>');
+  $('div', box).append(frame.el);
+  for (const line of lines) terms[0].submit(line);
+  const now = snapOf(world);
+  frame.update({ a: now, b: now, acts: [], name: '', world });
+  if (course.env === 'ubuntu') { const win = new WinExplorer(); win.update({ a: now, b: now, acts: [], name: '' }); $('div', box).append(win.el); }
+  new ResizeObserver(() => box.style.setProperty('--k', box.clientWidth / 920)).observe(box);
+  return box;
+}
+
+class Home {
+  constructor() {
+    const total = (id) => COURSES[id].units.flatMap((x, u) => x.steps.map((_, s) => `${id}/${u + 1}/${s + 1}`));
+    const count = (keys) => keys.filter((k) => store.done[k]).length;
+    const units = (id) => `<ol class="units">${COURSES[id].units.map((x, u) => {
+      const keys = x.steps.map((_, s) => `${id}/${u + 1}/${s + 1}`);
+      const n = count(keys);
+      const next = Math.max(0, keys.findIndex((k) => !store.done[k]));
+      return `<li><a href="${linkOf(id, u, next)}" class="${n === keys.length ? 'done' : ''}"><i>${n === keys.length ? icon('check', 14) : /^\d/.test(x.no) ? x.no : '★'}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small>${n}/${keys.length}</small></a></li>`;
+    }).join('')}</ol>`;
+    const card = (id, cls, title, text, tags) => `<article class="course ${cls}" data-id="${id}"><div class="c-shot"></div><div class="c-text"><h2>${title}</h2><p>${text}</p><ul class="tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>${units(id)}<a class="free" href="#/${id}/free">${icon('screen', 15)}자유 실습</a></div></article>`;
+    const going = store.last && store.last !== '#/';
+
+    this.el = el(`<div class="front">
+      <header class="hero">
+        <div class="h-text">
+          <p class="brand">${art('penguin', 30, 33)}리눅스 CLI 실습 시뮬레이터</p>
+          <h1>명령 한 줄이<br>무슨 일을 하는지<br>눈으로 보여드려요</h1>
+          <p>터미널에 직접 입력하면 바로 옆에서 움직임으로 확인해요. 설치할 것도, 망가질 것도 없어요.</p>
+          <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '이어서 하기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a href="#courses">과정 둘러보기</a></p>
+        </div>
+        <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
+      </header>
+      <main id="courses">
+        <h2 class="sec">어떤 실습을 할까요?</h2>
+        ${card('basic', 'wide', '기초 실습', '터미널이 처음이라면 여기서 시작하세요. 익숙한 Windows 탐색기와 나란히 보면서 1단계부터 7단계까지 차근차근 익혀요.', ['Ubuntu 터미널', 'Windows 탐색기', `${total('basic').length}단계`])}
+        <div class="pair">
+          ${card('dev', '', '개발자용 실습', '개발 서버에 VS Code로 접속해 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.', ['VS Code', '개발 서버 dev01', `${total('dev').length}단계`])}
+          ${card('ops', '', '운영자용 실습', '실제 고객이 쓰는 서버에 MobaXterm으로 접속해요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.', ['MobaXterm', '운영·개발·테스트 서버', `${total('ops').length}단계`])}
+        </div>
+        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 이 브라우저에만 저장돼요. ${count(['basic', 'dev', 'ops'].flatMap(total)) ? '<button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
+      </main>
+    </div>`);
+    this.motion = new Motion({ end: () => this.next() });
+    $('.h-show', this.el).append(this.motion.el);
+    $('.cta a:last-child', this.el).addEventListener('click', (e) => { e.preventDefault(); $('#courses').scrollIntoView({ behavior: 'smooth' }); });
+    $('[data-do=forget]', this.el)?.addEventListener('click', () => { if (confirm('모든 단계의 완료 표시를 지울까요?')) { store.done = {}; store.last = ''; save(); route(); } });
+  }
+
+  begin() {
+    const put = (id, box) => $(`[data-id=${id}] .c-shot`, this.el).append(box);
+    put('basic', preview('basic', ['pwd', 'ls', 'cat memo.txt', 'cd docs', 'ls -l'], { cwd: '/home/user' }));
+    put('dev', preview('dev', ['ls', 'grep -rn TODO src', './build.sh']));
+    put('ops', preview('ops', ['hostname', 'cd /app/logs', 'tail -n 100 app.log | grep ERROR']));
+    this.world = Lesson.start(COURSES.basic, COURSES.basic.free, {});
+    this.i = 0;
+    this.alive = true;
+    this.next();
+  }
+  /* 대표 명령을 하나씩 입력하고 실제 모션그래픽을 재생한다. */
+  async next() {
+    const rest = (ms) => new Promise((done) => setTimeout(done, ms));
+    const show = ['cp memo.txt notes/', 'cd /data', 'grep ERROR app.log | wc -l', 'chmod 640 report.txt'];
+    const line = show[this.i++ % show.length];
+    const cmd = $('.h-cmd', this.el);
+    if (this.i > 1) await rest(1900);
+    for (let k = 0; k <= line.length; k++) {
+      if (!this.alive) return;
+      cmd.textContent = line.slice(0, k);
+      await rest(48);
+    }
+    await rest(260);
+    if (!this.alive) return;
+    const res = Shell.run(this.world, line);
+    this.motion.load({ line, scenes: scenesOf(res, { title: '' }) });
+  }
+  refit() { this.motion.refit(); }
+  destroy() { this.alive = false; this.motion.stop(); }
+}
+
+/* ── 주소에 맞는 화면 열기 ───────────────────────────────── */
+
+let page = null;
+
+function route() {
+  const [, id, u, s] = location.hash.split('/');
+  page?.destroy();
+  const course = Object.hasOwn(COURSES, id || '') && COURSES[id];
+  if (course && u === 'free') page = new Lab(id, -1, 0);
+  else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);
+  else page = new Home();
+  if (page instanceof Lab) { store.last = location.hash; save(); }
+  document.title = `${page.step ? page.step.title + ' · ' : ''}리눅스 CLI 실습 시뮬레이터`;
+  $('#app').replaceChildren(page.el);
+  scrollTo(0, 0);
+  page.begin();
+}
+
+document.body.prepend(el(SPRITE));
+addEventListener('hashchange', route);
+let resizing;
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => page?.refit(), 150); });
+/* 버튼을 누른 뒤에도 바로 타자를 칠 수 있게, 글자 키를 누르면 터미널로 옮겨 간다. */
+addEventListener('keydown', (e) => { if (page instanceof Lab && document.activeElement === document.body && e.key.length === 1 && !e.ctrlKey && !e.metaKey) page.term.focus(); });
+document.fonts.ready.then(() => page?.refit()); // 글꼴이 늦게 도착하면 자리를 다시 계산한다
+route();

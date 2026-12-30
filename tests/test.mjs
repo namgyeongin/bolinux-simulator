@@ -1,0 +1,255 @@
+// 실행: node tests/test.mjs
+// 기대값은 GNU bash 5.3 · coreutils 9.0 · grep 3.12 · findutils 4.11을 실행해 받은 출력이다.
+// 다만 rm, 권한 오류, invalid option 문구는 실행해 보지 않고 널리 알려진 리눅스 문구를 적었다.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const files = ['fs', 'shell', 'commands', 'coach', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
+const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, COURSES, Lesson, coach })`);
+const { Fs, F, D, Shell } = app;
+
+let pass = 0;
+const fails = [];
+const check = (name, got, want) => {
+  if (got === want) pass++;
+  else fails.push(`✗ ${name}\n  기대: ${JSON.stringify(want)}\n  실제: ${JSON.stringify(got)}`);
+};
+
+function world(tree, users = { root: ['root'], user: ['user', 'sudo', 'team'], minsu: ['minsu', 'team'] }) {
+  const fs = Fs.build(tree, 'user');
+  return { hosts: { ubuntu: { name: 'ubuntu', bash: 'bash', fs, users } }, tabs: [{ stack: [{ host: 'ubuntu', user: 'user', cwd: fs.at('/home/user').ino, old: null }] }], tab: 0 };
+}
+/* 여러 줄을 이어서 실행하고 마지막 줄의 화면 출력을 돌려준다. 색상 코드는 뺀다. */
+function run(w, lines, io) {
+  let r;
+  for (const line of [lines].flat()) { r = Shell.run(w, line, io); w = r.world; }
+  return { ...r, text: r.out.filter((o) => o.fd !== 'in').map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '') };
+}
+/* [입력, 기대 출력] 표를 한꺼번에 확인한다. 입력이 배열이면 앞의 줄은 준비 과정이다. */
+const table = (title, tree, rows) => rows.forEach(([line, want, io]) => check(`${title} · ${[line].flat().join(' ; ')}`, run(world(tree), line, io).text, want));
+
+/* ── 폴더와 파일 ── */
+const files1 = {
+  data: {}, home: { user: {
+    'a.txt': 'hi\n', 'B.txt': '', 'c.log': '', data: {}, Desktop: {}, Documents: {}, "it's.txt": '', 'my file.txt': 'hello world\n',
+    'notes.md': '', '.bashrc': '', '.profile': '', '.config': {}, 'big.bin': F('', { size: 5000 }),
+  } }, tmp: D({}, { mode: 0o1777 }),
+};
+table('ls', files1, [
+  ['ls | cat', "a.txt\nB.txt\nbig.bin\nc.log\ndata\nDesktop\nDocuments\nit's.txt\nmy file.txt\nnotes.md\n"],
+  ['ls -a | cat', ".\n..\n.bashrc\n.config\n.profile\na.txt\nB.txt\nbig.bin\nc.log\ndata\nDesktop\nDocuments\nit's.txt\nmy file.txt\nnotes.md\n"],
+  ['ls', " a.txt   big.bin   data      Documents  'my file.txt'\n B.txt   c.log     Desktop  \"it's.txt\"   notes.md\n", { cols: 60 }],
+  ['ls nope', "ls: cannot access 'nope': No such file or directory\n"],
+  ['ls nope a.txt data', "ls: cannot access 'nope': No such file or directory\na.txt\n\ndata:\n"],
+  ['ls a.txt/x', "ls: cannot access 'a.txt/x': Not a directory\n"],
+  ['ls -y', "ls: invalid option -- 'y'\nTry 'ls --help' for more information.\n"],
+  ['ls Data', "ls: cannot access 'Data': No such file or directory\n"],
+  ['ls -r | head -n 2', 'notes.md\nmy file.txt\n'],
+  ['ls -d data', 'data\n'],
+  ['ls *.zip', "ls: cannot access '*.zip': No such file or directory\n"],
+]);
+check('ls -lh 크기', /^-rw-rw-r-- 1 user user 4\.9K \w{3} [ \d]\d \d\d:\d\d big\.bin\n$/.test(run(world(files1), 'ls -lh big.bin').text), true);
+
+const files2 = { home: { user: { 'a.txt': 'hi\n', d1: { sub: {}, 'f.txt': 'x\n' }, d2: {} } } };
+table('만들기', files2, [
+  ['mkdir d1', 'mkdir: cannot create directory ‘d1’: File exists\n'],
+  ['mkdir x/y', 'mkdir: cannot create directory ‘x/y’: No such file or directory\n'],
+  ['mkdir', "mkdir: missing operand\nTry 'mkdir --help' for more information.\n"],
+  ['mkdir -pv p1/p2', "mkdir: created directory 'p1'\nmkdir: created directory 'p1/p2'\n"],
+  ['mkdir a.txt/k', 'mkdir: cannot create directory ‘a.txt/k’: Not a directory\n'],
+  ['mkdir -p a.txt/k', 'mkdir: cannot create directory ‘a.txt’: Not a directory\n'],
+  [['mkdir "a b" c\\ d', 'ls | cat'], 'a b\na.txt\nc d\nd1\nd2\n'],
+  ['rmdir d1', "rmdir: failed to remove 'd1': Directory not empty\n"],
+  ['rmdir a.txt', "rmdir: failed to remove 'a.txt': Not a directory\n"],
+  ['touch nope/f', "touch: cannot touch 'nope/f': No such file or directory\n"],
+  ['touch', "touch: missing file operand\nTry 'touch --help' for more information.\n"],
+  ['touch a.txt/q', "touch: cannot touch 'a.txt/q': Not a directory\n"],
+]);
+table('cp', files2, [
+  ['cp', "cp: missing file operand\nTry 'cp --help' for more information.\n"],
+  ['cp a.txt', "cp: missing destination file operand after 'a.txt'\nTry 'cp --help' for more information.\n"],
+  ['cp a.txt a.txt', "cp: 'a.txt' and 'a.txt' are the same file\n"],
+  ['cp nope b', "cp: cannot stat 'nope': No such file or directory\n"],
+  ['cp d1 d3', "cp: -r not specified; omitting directory 'd1'\n"],
+  [['cp -r d1 d3', 'ls d3 | cat'], 'f.txt\nsub\n'],
+  [['cp -r d1 d3', 'cp -r d1 d3', 'ls d3 | cat'], 'd1\nf.txt\nsub\n'],
+  ['cp a.txt d1/f.txt nope', "cp: target 'nope' is not a directory\n"],
+  ['cp a.txt nope/', "cp: cannot create regular file 'nope/': Not a directory\n"],
+  ['cp a.txt nope/b', "cp: cannot create regular file 'nope/b': No such file or directory\n"],
+  ['cp -v a.txt b.txt', "'a.txt' -> 'b.txt'\n"],
+  ['cp -r d1 d1/inside', "cp: cannot copy a directory, 'd1', into itself, 'd1/inside'\n"],
+  ['cp a.txt d1 d2', "cp: -r not specified; omitting directory 'd1'\n"],
+  ['cp -r d1 a.txt', "cp: cannot overwrite non-directory 'a.txt' with directory 'd1'\n"],
+  ['cp a.txt a.txt/z', "cp: failed to access 'a.txt/z': Not a directory\n"],
+]);
+table('mv', files2, [
+  ['mv a.txt', "mv: missing destination file operand after 'a.txt'\nTry 'mv --help' for more information.\n"],
+  ['mv nope b', "mv: cannot stat 'nope': No such file or directory\n"],
+  ['mv a.txt a.txt', "mv: 'a.txt' and 'a.txt' are the same file\n"],
+  ['mv a.txt d1/f.txt nope', "mv: target 'nope' is not a directory\n"],
+  ['mv d1 d1/sub', "mv: cannot move 'd1' to a subdirectory of itself, 'd1/sub/d1'\n"],
+  ['mv d2 a.txt', "mv: cannot overwrite non-directory 'a.txt' with directory 'd2'\n"],
+  ['mv a.txt nope/x', "mv: cannot move 'a.txt' to 'nope/x': No such file or directory\n"],
+  ['mv -v a.txt d2', "renamed 'a.txt' -> 'd2/a.txt'\n"],
+  [['mv a.txt b.txt', 'ls | cat'], 'b.txt\nd1\nd2\n'],
+]);
+table('rm', files2, [
+  ['rm', "rm: missing operand\nTry 'rm --help' for more information.\n"],
+  ['rm nope', "rm: cannot remove 'nope': No such file or directory\n"],
+  ['rm -f nope', ''],
+  ['rm d1', "rm: cannot remove 'd1': Is a directory\n"],
+  ['rm -r ..', "rm: refusing to remove '.' or '..' directory: skipping '..'\n"],
+  ['rm -rf /', "rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe\n"],
+  ['rm -rv d1', "removed 'd1/f.txt'\nremoved directory 'd1/sub'\nremoved directory 'd1'\n"],
+  [['rm -i a.txt', 'ls | cat'], 'a.txt\nd1\nd2\n', { answers: ['n'] }],
+]);
+check('rm -i는 답을 기다린다', run(world(files2), 'rm -i a.txt').need, 'ask');
+check('rm -i 질문', run(world(files2), 'rm -i a.txt').text, "rm: remove regular file 'a.txt'? ");
+check('rm -i 답 y', run(world(files2), 'rm -i a.txt', { answers: ['y'] }).world.hosts.ubuntu.fs.at('/home/user/a.txt'), undefined);
+
+/* ── 내용 읽기 ── */
+const twelve = Array.from({ length: 12 }, (_, i) => `line ${i + 1}\n`).join('');
+const files3 = { home: { user: { 'n.txt': twelve, 's.txt': 'b\na\nc\nb\na\nB\n10\n9\n', 'nn.txt': 'no newline', 'k.txt': '한글 줄\n', dir: {} } } };
+table('읽기', files3, [
+  ['cat -n s.txt | head -n 2', '     1\tb\n     2\ta\n'],
+  ['cat nope', 'cat: nope: No such file or directory\n'],
+  ['cat dir', 'cat: dir: Is a directory\n'],
+  ['cat -z a', "cat: invalid option -- 'z'\nTry 'cat --help' for more information.\n"],
+  ['cat nn.txt', 'no newline'],
+  ['head -3 n.txt', 'line 1\nline 2\nline 3\n'],
+  ['head -n -9 n.txt', 'line 1\nline 2\nline 3\n'],
+  ['head -n abc n.txt', 'head: invalid number of lines: ‘abc’\n'],
+  ['head nope', "head: cannot open 'nope' for reading: No such file or directory\n"],
+  ['head dir', "head: error reading 'dir': Is a directory\n"],
+  ['head -n 2 n.txt s.txt', '==> n.txt <==\nline 1\nline 2\n\n==> s.txt <==\nb\na\n'],
+  ['tail -n 2 n.txt', 'line 11\nline 12\n'],
+  ['tail -n +10 n.txt', 'line 10\nline 11\nline 12\n'],
+  ['tail n.txt | head -n 1', 'line 3\n'],
+  ['wc n.txt', '12 24 87 n.txt\n'],
+  ['wc -l n.txt', '12 n.txt\n'],
+  ['wc -m k.txt', '5 k.txt\n'],
+  ['wc -c k.txt', '11 k.txt\n'],
+  ['wc n.txt s.txt', ' 12  24  87 n.txt\n  8   8  17 s.txt\n 20  32 104 total\n'],
+  ['wc -l n.txt s.txt', ' 12 n.txt\n  8 s.txt\n 20 total\n'],
+  ['wc nope', 'wc: nope: No such file or directory\n'],
+  ['cat n.txt | wc', '     12      24      87\n'],
+  ['cat n.txt | wc -l', '12\n'],
+  ['wc -l < n.txt', '12\n'],
+  ['sort s.txt', '10\n9\na\na\nb\nb\nB\nc\n'],
+  ['sort -n s.txt', 'a\na\nb\nb\nB\nc\n9\n10\n'],
+  ['sort -u s.txt', '10\n9\na\nb\nB\nc\n'],
+  ['sort nope', 'sort: cannot read: nope: No such file or directory\n'],
+]);
+
+/* ── 검색 ── */
+const files4 = { home: { user: { logs: { 'app.log': 'INFO start\nERROR disk full\nWARN slow\nerror lower\nERROR net ERROR\n', old: { 'app.log': 'ERROR old\n' } }, src: { 'main.c': 'main\n' }, 'README.md': '' } } };
+table('grep', files4, [
+  ['grep -n ERROR logs/app.log', '2:ERROR disk full\n5:ERROR net ERROR\n'],
+  ['grep -i error logs/app.log', 'ERROR disk full\nerror lower\nERROR net ERROR\n'],
+  ['grep -c ERROR logs/app.log', '2\n'],
+  ['grep -v ERROR logs/app.log', 'INFO start\nWARN slow\nerror lower\n'],
+  ['grep', "Usage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\n"],
+  ['grep ERROR logs', 'grep: logs: Is a directory\n'],
+  ['grep -r ERROR .', './logs/app.log:ERROR disk full\n./logs/app.log:ERROR net ERROR\n./logs/old/app.log:ERROR old\n'],
+  ['grep -rn ERROR logs', 'logs/app.log:2:ERROR disk full\nlogs/app.log:5:ERROR net ERROR\nlogs/old/app.log:1:ERROR old\n'],
+  ['grep -r ERROR | head -n 1', 'logs/app.log:ERROR disk full\n'],
+  ['grep -rl ERROR .', './logs/app.log\n./logs/old/app.log\n'],
+  ['grep -rc ERROR logs', 'logs/app.log:2\nlogs/old/app.log:1\n'],
+  ["grep -E 'disk|net' logs/app.log", 'ERROR disk full\nERROR net ERROR\n'],
+  ["grep 'disk|net' logs/app.log", ''],
+  ["grep '^ERROR' logs/app.log", 'ERROR disk full\nERROR net ERROR\n'],
+  ["grep '[' logs/app.log", 'grep: Unmatched [, [^, [:, [., or [=\n'],
+]);
+table('find', files4, [
+  ['find', '.\n./logs\n./logs/app.log\n./logs/old\n./logs/old/app.log\n./README.md\n./src\n./src/main.c\n'],
+  ["find . -name '*.log'", './logs/app.log\n./logs/old/app.log\n'],
+  ['find . -type d', '.\n./logs\n./logs/old\n./src\n'],
+  ['find nope', 'find: ‘nope’: No such file or directory\n'],
+  ['find . -iname readme.md', './README.md\n'],
+  ['find . -maxdepth 1', '.\n./logs\n./README.md\n./src\n'],
+  ['find . -name', "find: missing argument to `-name'\n"],
+  ['find . -foo', "find: unknown predicate `-foo'\n"],
+  ['find . -type x', 'find: Unknown argument to -type: x\n'],
+  ['find logs/', 'logs/\nlogs/app.log\nlogs/old\nlogs/old/app.log\n'],
+  [['cp logs/app.log a.log', 'cp logs/app.log b.log', 'find . -name *.log'], "find: paths must precede expression: `b.log'\nfind: possible unquoted pattern after predicate `-name'?\n"],
+]);
+
+/* ── 셸 문법 ── */
+const files5 = { home: { user: { 'a.txt': 'hi\n', d: {} } }, data: {} };
+table('bash', files5, [
+  ['cd nope', 'bash: cd: nope: No such file or directory\n'],
+  ['cd a.txt', 'bash: cd: a.txt: Not a directory\n'],
+  ['cd d d', 'bash: cd: too many arguments\n'],
+  ['foo', 'foo: command not found\n'],
+  ['./foo', 'bash: ./foo: No such file or directory\n'],
+  ['./a.txt', 'bash: ./a.txt: Permission denied\n'],
+  ['echo hi > d', 'bash: d: Is a directory\n'],
+  ['echo hi > nope/x', 'bash: nope/x: No such file or directory\n'],
+  ['cat < nope', 'bash: nope: No such file or directory\n'],
+  ['echo a   b "c   d"', 'a b c   d\n'],
+  ["echo $HOME '$HOME' \"$USER x\"", '/home/user $HOME user x\n'],
+  ['echo *.txt "*.txt"', 'a.txt *.txt\n'],
+  ['echo *.zip', '*.zip\n'],
+  ['echo [', '[\n'],
+  [['cd d', 'echo ../*.txt'], '../a.txt\n'],
+  ['echo -e "a\\tb\\nc"', 'a\tb\nc\n'],
+  [['ls nope', 'echo $?'], '2\n'],
+  ['cat nope && echo yes || echo no', 'cat: nope: No such file or directory\nno\n'],
+  ['echo hi >', "bash: syntax error near unexpected token `newline'\n"],
+  ['| cat', "bash: syntax error near unexpected token `|'\n"],
+  ['echo a ; ; b', "bash: syntax error near unexpected token `;'\n"],
+  [['echo a > b c', 'cat b'], 'a c\n'],
+  [['cat a.txt > a.txt', 'wc -c a.txt'], '0 a.txt\n'],
+  [['echo 1 > x', 'echo 2 >> x', 'cat x'], '1\n2\n'],
+  [['ls nope 2> e.txt', 'cat e.txt'], "ls: cannot access 'nope': No such file or directory\n"],
+  ['echo hi > x | wc -c', '0\n'],
+  ['cd ../../data && pwd', '/data\n'],
+  ['cd /; cd ..; pwd', '/\n'],
+  [['cd d', 'cd -'], '/home/user\n'],
+  ['pwd -x', 'bash: pwd: -x: invalid option\npwd: usage: pwd [-LP]\n'],
+]);
+check('닫히지 않은 따옴표는 다음 줄을 기다린다', run(world(files5), 'echo "abc').need, 'more');
+check('끝나지 않은 파이프는 다음 줄을 기다린다', run(world(files5), 'ls |').need, 'more');
+check('입력 없는 cat은 키보드를 기다린다', run(world(files5), 'cat').need, 'stdin');
+check('cat > 파일', run(run(world(files5), 'cat > m.txt', { stdin: 'x\n' }).world, 'cat m.txt').text, 'x\n');
+check('지원하지 않는 명령 안내', /vim/.test(run(world(files5), 'vim a.txt').sim), true);
+
+/* ── 권한 ── */
+const files6 = { home: { user: { 'r.txt': 'r\n', 'run.sh': F('#!/bin/bash\necho start\ncd /\nmkdir -p /home/user/out\n', { mode: 0o644 }), 'no.txt': F('x', { own: 'minsu', mode: 0o600 }), 'team.txt': F('t\n', { own: 'minsu', grp: 'team', mode: 0o640 }) }, minsu: D({}, { mode: 0o750 }) }, tmp: D({ 'm.txt': F('m', { own: 'minsu' }) }, { mode: 0o1777 }) };
+const mode = (cmd, path = '/home/user/r.txt') => run(world(files6), cmd).world.hosts.ubuntu.fs.at(path).mode.toString(8);
+check('chmod 640', mode('chmod 640 r.txt'), '640');
+check('chmod u+x', mode('chmod u+x r.txt'), '764');
+check('chmod +x', mode('chmod +x r.txt'), '775');
+check('chmod -w', mode('chmod -w r.txt'), '444');
+check('chmod go=', mode('chmod go= r.txt'), '600');
+check('chmod g-w,o-r', mode('chmod g-w,o-r r.txt'), '640');
+table('권한', files6, [
+  ['cat no.txt', 'cat: no.txt: Permission denied\n'],
+  ['cat team.txt', 't\n'],
+  ['echo a >> team.txt', 'bash: team.txt: Permission denied\n'],
+  ['cd ../minsu', 'bash: cd: ../minsu: Permission denied\n'],
+  ['chmod 600 no.txt', "chmod: changing permissions of 'no.txt': Operation not permitted\n"],
+  ['chmod abc r.txt', "chmod: invalid mode: ‘abc’\nTry 'chmod --help' for more information.\n"],
+  ['chown minsu r.txt', "chown: changing ownership of 'r.txt': Operation not permitted\n"],
+  ['chown nobody1 r.txt', 'chown: invalid user: ‘nobody1’\n'],
+  ['./run.sh', 'bash: ./run.sh: Permission denied\n'],
+  [['chmod u+x run.sh', './run.sh', 'pwd'], '/home/user\n'],
+  [['bash run.sh > log', 'cat log'], 'start\n'],
+  ['rm /tmp/m.txt', "rm: cannot remove '/tmp/m.txt': Operation not permitted\n", { answers: ['y'] }],
+  ['mkdir /etc2', 'mkdir: cannot create directory ‘/etc2’: Permission denied\n'],
+  ['id', 'uid=1000(user) gid=1000(user) groups=1000(user),27(sudo),1103(team)\n'],
+  ['sudo whoami', 'root\n'],
+]);
+const own = run(world(files6), 'sudo chown minsu:team r.txt').world.hosts.ubuntu.fs.at('/home/user/r.txt');
+check('sudo chown', `${own.own}:${own.grp}`, 'minsu:team');
+
+/* 원래 상태는 바뀌지 않는다: 되돌리기의 바탕 */
+const before = world(files2);
+run(before, ['rm -r d1', 'mv a.txt d2']);
+check('실행해도 이전 상태는 그대로', !!before.hosts.ubuntu.fs.at('/home/user/d1/f.txt') && !!before.hosts.ubuntu.fs.at('/home/user/a.txt'), true);
+
+await import('./courses.mjs').then((m) => m.default({ app, check, run }));
+console.log(fails.join('\n'));
+console.log(`${pass}개 통과, ${fails.length}개 실패`);
+process.exitCode = fails.length ? 1 : 0;
