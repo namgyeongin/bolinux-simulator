@@ -550,6 +550,7 @@ class Home {
           <p>이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요.<br>한 줄씩 같이 극복해봐요.</p>
           <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
           <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '마지막 실습으로 돌아가기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
+          <p class="nudge">${art('penguin', 38, 41)}<span>뭐가 뭔지 하나도 모르겠다고요? 그럼 일단 두들겨 봐요!<br><a href="#/${ids[0]}/free">자유롭게 쳐 보기</a>를 누르고 아무거나 쳐 보세요.</span></p>
         </div>
         <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
@@ -559,7 +560,7 @@ class Home {
         <h2 class="sec">어떤 실습을 할까요?</h2>
         <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
         <ol class="road">${road}</ol>
-        <section class="play"><div><h3>환경을 골라 자유 실습하기</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
+        <section class="play"><div><h3>잘 모르겠다면<br>일단 두들겨 볼래요?</h3><p>무엇부터 할지 고민된다면 아무 <b>자유 실습</b>이나 눌러 보세요. 정답도 목표도 없는 연습장이에요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
         <div class="cards">${cards}</div>
         <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
