@@ -26,11 +26,12 @@ export default function testCourses({ app, check }) {
     for (const unit of course.units) {
       unit.steps.forEach((step, i) => {
         const where = `${id} ${unit.no}-${i + 1} ${step.title}`;
-        const play = (lines) => {
+        const play = (lines, quiet) => {
           let world = Lesson.start(course, unit, step);
           const log = [];
           for (const line of lines) {
             const r = Shell.run(world, line);
+            if (quiet) { log.push(r); world = r.world; continue; }
             if (r.follow) check(`${where} · 지켜볼 새 줄이 있다`, Shell.host(r.world).live?.[r.follow.path]?.length > 0, true);
             if (r.need || r.sim) check(`${where} · ${line} 실행`, r.need || r.sim, undefined);
             const src = sourceOf(r);
@@ -49,7 +50,15 @@ export default function testCourses({ app, check }) {
         check(`${where} · 백틱 짝`, (texts.match(/`/g) || []).length % 2, 0);
         check(`${where} · 강조 짝`, (texts.match(/\*\*/g) || []).length % 2, 0);
 
-        if (step.demo) { play([step.demo]); return; }
+        // 오타, 실패한 명령, 도움말만으로는 아무 할 일도 끝나지 않는다
+        const idle = play(['asdf', 'ls nonexistent', ...Object.keys(app.CMDS).map((n) => `${n} --help`)], true);
+        check(`${where} · 도움말과 실패한 명령으로 끝나는 할 일이 없다`, Lesson.judge(step, idle.world, idle.log).goals.filter((g) => g.ok).map((g) => g.t).join(), '');
+        if (step.demo) {
+          const { world, log } = play([step.demo]);
+          check(`${where} · 직접 친 명령만으로는 시연을 본 것이 아니다`, Lesson.judge(step, world, log).ok, false);
+          check(`${where} · 시연을 보면 끝난다`, Lesson.judge(step, world, log.map((r) => ({ ...r, demo: true }))).ok, true);
+          return;
+        }
         const first = play([]);
         tryWays(where, first.world);
         check(`${where} · 시작하자마자 통과되지 않는다`, Lesson.judge(step, first.world, first.log).ok, false);
@@ -105,7 +114,7 @@ export default function testCourses({ app, check }) {
     return `${j.goals.map((g) => (g.ok ? 'o' : g.now)).join(' / ')} | ${j.rules.map((g) => g.now).filter(Boolean).join(' / ')}`.replace(/\u2060/g, '').replace(/\u00a0/g, ' '); // 줄 끝에서 갈라지지 않게 넣은 글자는 빼고 비교한다
   };
   for (const [want, ...run] of [
-    ['도착은 했지만 상대경로로', 'basic/2/6', 'cd ../../data'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd /home/user/photos'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd'],
+    ['시작할 때와 달라서', 'basic/7/4', 'sudo chmod 644 /srv/team/salary.txt', 'cat /srv/team/salary.txt'], ['도착은 했지만 상대경로로', 'basic/2/6', 'cd ../../data'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd /home/user/photos'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd'],
     ['`photos` 폴더가 아직 없어요 / 사진이 `photos`에 0장, `downloads`에 2장', 'basic/3/7'], ['o / 사진이 `photos`에 2장, `downloads`에 2장 있어요 | ', 'basic/3/7', 'mkdir photos', 'cp downloads/*.jpg photos/'], ['o / o | `todo.txt`가 원래 자리에 없어요', 'basic/3/7', 'mkdir photos', 'mv downloads/* photos/'],
     ['새 파일이 생겼지만', 'basic/3/8', 'cp "old report.txt" report-2025.txt'], ['`tmp`가 빠졌어요', 'basic/3/9', 'rm -r project/tmp', 'cp -r project project-backup'], ['500줄이 나왔어요', 'basic/4/5', 'cat server.log'], ['5줄이 나왔지만', 'basic/4/5', 'head -n 5 server.log'], ['보고서 전체를 출력했어요', 'basic/4/6', 'cat report.txt'],
     ['세 줄 가운데 1줄만', 'basic/5/6', 'grep timeout server.log'], ['줄 번호도 붙여', 'basic/5/6', 'grep -i timeout server.log'], ['다른 줄까지', 'basic/5/6', 'cat server.log'], ['옮기지 말고', 'basic/5/7', 'mv notes/trip/packing.txt found.txt'],

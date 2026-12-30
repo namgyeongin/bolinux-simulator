@@ -151,7 +151,7 @@ class Lab {
 
   /* ── 명령 실행 ── */
   run(line, io) {
-    const res = Shell.run(this.world, line, io);
+    const res = Object.assign(Shell.run(this.world, line, io), { demo: io.demo }); // 시연 보기로 실행한 것인가
     this.say(safely(() => coach(res)));
     if (res.need) return res;
     const before = this.world;
@@ -403,7 +403,7 @@ class Lab {
     const was = $$('li', box).map((x) => x.textContent);
     box.innerHTML = `
       <header><h2>할 일</h2><em>${goals.length > 1 ? `${goals.length}개 중 ${done}개 완료` : done ? '완료' : ''}</em></header>${how && `<p>${rich(how)}</p>`}
-      <ol>${goals.map((g, i) => (open && g.ok ? row('ok', tick, g.t, '완료했어요') : row(open && solo ? 'bad' : '', i + 1, g.t, !open || !story ? '' : g.now ? `<em>${solo ? '확인 결과' : '지금'}</em>${rich(g.now)}` : '아직 안 했어요'))).join('')}</ol>
+      <ol>${goals.map((g, i) => (open && g.ok ? row('ok', tick, g.t, '완료했어요') : row(open && solo ? 'bad' : '', i + 1, g.t, !open || !(story || g.now) ? '' : g.now ? `<em>${solo ? '확인 결과' : '지금'}</em>${rich(g.now)}` : '아직 안 했어요'))).join('')}</ol>
       ${rules.length ? `<h2>지켜야 할 조건</h2><ul>${rules.map((r) => (open && r.now ? row('bad', '!', r.t, rich(r.now)) : r.ok && (ok || (open && solo)) ? row('ok', tick, r.t, '지켰어요') : row('', '', r.t))).join('')}</ul>` : ''}`;
     $$('li', box).forEach((x, i) => { if (was.length && x.textContent !== was[i]) x.classList.add('new'); }); // 방금 바뀐 줄만 움직인다
   }

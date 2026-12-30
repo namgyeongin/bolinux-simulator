@@ -133,7 +133,7 @@ class Terminal {
   }
 
   /* ── 실행 ── */
-  submit(value) {
+  submit(value, demo) {
     if (this.mode === 'ask') this.job.answers.push(value); // 답은 실행 결과에 포함되어 함께 출력된다
     else this.keep(value);
     if (this.mode === 'stdin') { this.job.typed += value + '\n'; return this.ready('stdin'); }
@@ -141,13 +141,13 @@ class Terminal {
     if (this.mode === 'line') {
       if (!value.trim()) return this.ready();
       if (value !== this.hist.at(-1)) this.hist.push(value);
-      this.job = { line: value, answers: [], typed: '', shown: 0 };
+      this.job = { line: value, answers: [], typed: '', shown: 0, demo };
     }
     this.exec();
   }
   exec() {
-    const { line, answers, stdin } = this.job;
-    const res = this.host.run(line, { answers, stdin, cols: this.cols(), hist: this.hist });
+    const { line, answers, stdin, demo } = this.job;
+    const res = this.host.run(line, { answers, stdin, demo, cols: this.cols(), hist: this.hist });
     if (res.clear) this.clear();
     this.src = sourceOf(res);
     let skip = this.job.shown; // y/n 질문에 답하면 처음부터 다시 계산하므로, 이미 보여준 글자는 건너뛴다
@@ -268,7 +268,7 @@ class Terminal {
     await rest(400);
     if (this.typing !== id) return;
     this.key.value = '';
-    this.submit(line);
+    this.submit(line, true);
   }
 
   /* ── tail -f ── */

@@ -7,7 +7,7 @@
  * free: 자유 실습에서 쓸 폴더 내용. mac이 있으면 맥에서도 해 볼 수 있다
  * 단계는 세 종류이고, 글 안의 `코드`와 **강조**는 화면에서 꾸며진다.
  *   개념      { title, body, demo 시연할 명령, parts [글자, 뜻] }
- *   따라 하기 { title, why, what, read, use, cmd 입력할 명령, ok? }
+ *   따라 하기 { title, why, what, read, use, cmd 입력할 명령, fails? 일부러 실패해 보는 명령인가, ok? }
  *   미션      { title, story, tree?, target? 목표 위치, goals 할 일, rules? 지켜야 할 조건, hints, answer 풀이, after 복기, react?, solo? 독립 실습 }
  * goals와 rules는 [{ t '~하기'로 끝나는 문장, ok(x) 이뤘는가, now(x) 지금은 어떤가 }]이고, x는 lesson.js의 look()이 만든다.
  *   goals  시작할 때 아직 안 된 일만 적는다. now는 지금 상태를 쉬운 말로 알려 준다.
@@ -517,7 +517,7 @@ COURSES.basic = {
           why: '`Permission denied`는 고장이 아니에요. 문이 잠겨 있다는 안내예요. 일부러 한번 만나 볼게요.',
           what: '`cat /srv/team/salary.txt`를 입력하세요. 다른 사람(minsu)의 급여 자료예요.',
           read: '`Permission denied`가 나와요. 이 파일은 소유자인 `minsu`만 읽을 수 있고, 나(`user`)는 ‘그 외’에 해당해서 막혔어요. **누구의 파일인지, 나는 어느 칸인지**를 보면 이유를 알 수 있어요.',
-          cmd: 'cat /srv/team/salary.txt',
+          cmd: 'cat /srv/team/salary.txt', fails: true,
         },
         {
           title: '팀과 함께 쓰는 파일로 바꾸기',

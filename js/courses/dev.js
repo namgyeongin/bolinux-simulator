@@ -89,7 +89,7 @@ COURSES.dev = {
           why: '`build.sh`처럼 여러 명령을 순서대로 적어 둔 파일을 스크립트라고 해요. 그런데 처음 받은 스크립트는 실행되지 않을 때가 많아요.',
           what: '`./build.sh`를 입력하세요. `./`는 현재 폴더에 있는 파일을 실행하라는 뜻이에요.',
           read: '`Permission denied`가 나와요. 파일은 있지만 **실행(x) 권한이 꺼져 있어서** 막힌 거예요.',
-          cmd: './build.sh',
+          cmd: './build.sh', fails: true,
         },
         {
           title: '실행 권한 켜기',

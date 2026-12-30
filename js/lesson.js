@@ -47,8 +47,9 @@ const linesNow = (name, text, want) => {
 
 /* 개념과 따라 하기에는 할 일이 하나씩 있다. */
 const goalsOf = (step) => step.goals || [step.demo
-  ? { t: '설명을 읽고 **시연 보기** 누르기', ok: (x) => x.log.length > 0 }
-  : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => x.log.some((r) => Shell.same(r.line, step.cmd))) }];
+  ? { t: '설명을 읽고 **시연 보기** 누르기', ok: (x) => x.log.some((r) => r.demo && !r.code) }
+  : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => typed(x, step).some((r) => !r.code === !step.fails)), now: (x) => (typed(x, step).length ? `맞게 입력했지만 위치나 파일이 시작할 때와 달라서 결과도 달라졌어요. ${RESET}` : '') }];
+const typed = (x, step) => x.log.filter((r) => Shell.same(r.line, step.cmd));
 
 const Lesson = {
   start(course, unit, step) {
@@ -83,7 +84,7 @@ const Lesson = {
       node: (p) => fs.at(p),
     });
     const { host, user } = Shell.sess(world);
-    const cmds = log.flatMap((r) => r.pipes.flatMap((p) => p.map((t) => Object.assign(t, { host: p.a.host }))));
+    const cmds = log.flatMap((r) => r.pipes.flatMap((p) => p.map((t) => Object.assign(t, { host: p.a.host })))).filter((t) => !t.help); // 도움말만 본 것은 실행한 것이 아니다
     return {
       ...files(Shell.fs(world)), log, cmds, host, user, cwd: Shell.cwd(world),
       on: (name) => files(world.hosts[name].fs),
