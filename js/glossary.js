@@ -99,11 +99,14 @@ function pathNote(p) {
   return '';
 }
 
+const optionNote = (word, opt, value) => (!opt ? '**모르는 옵션**이에요. 철자와 대소문자를 확인해 보세요.'
+  : `**옵션**이에요. ${opt.note}${opt.val && value !== undefined ? `. 뒤에 붙인 값: \`${value}\`` : ''}${opt.runs || word === '--help' ? '' : '. 이 실습에서는 실행되지 않아요'}.`);
+
 /* mac이면 우분투가 만들어 둔 별명(ll 등)을 모르는 이름으로 본다. */
 function lineWords(line, mac) {
   let at = 0;
   let cmd = '';
-  return anatomy(line, mac).flatMap(({ raw, kind, note }) => {
+  return anatomy(line, mac).flatMap(({ raw, kind, note, opts }) => {
     const from = line.indexOf(raw, at);
     if (from < 0) return []; // echo의 글자처럼 띄어쓰기를 줄여 둔 조각
     at = from + raw.length;
@@ -118,10 +121,20 @@ function lineWords(line, mac) {
         : raw.includes('/') ? '이 경로에 있는 파일을 프로그램처럼 실행하라는 뜻이에요.'
         : REAL_CMDS.includes(raw) ? '실제 터미널에는 있지만 이 실습에서는 쓸 수 없는 명령이에요.' : '셸이 모르는 이름이에요. 맨 앞 자리에는 명령 이름이 와야 해요.';
     }
-    if (kind === 'opt') text = raw[0] === '-' ? `**옵션**이에요. ${note === '옵션' ? '명령이 일하는 방식을 바꿔요.' : note}` : `바로 앞 옵션에 넣은 값이에요: ${note}`;
+    if (kind === 'val') text = note === '앞 옵션에 넣은 값' ? '바로 앞 **옵션에 넣은 값**이에요.' : `바로 앞 **옵션에 넣은 값**이에요: ${note}`;
+    if (kind === 'opt' && !opts) text = `**옵션**이에요. ${note}.`;
+    if (kind === 'opt' && opts) { // -la처럼 묶어 쓴 옵션은 글자마다 나누어 풀이한다
+      let start = from;
+      return opts.map(({ word, opt, value }, i) => {
+        const end = opts.length === 1 || i === opts.length - 1 ? at : start + (i ? 1 : 2);
+        const piece = { from: start, to: end, word: line.slice(start, end), note: optionNote(word, opt, value) };
+        start = end;
+        return piece;
+      });
+    }
     if (kind === 'arg') {
       const mode = cmd === 'chmod' && /^[0-7]{3}$/.test(raw) && ['소유자', '그룹', '그 외'].map((who, i) => `${who} ${raw[i]}(${canList(Number(raw[i]))})`).join(', ');
-      text = `${isA(note)}. ${mode ? `숫자 하나가 한 칸이에요: ${mode}` : note === '찾을 글자' || note === '출력할 글자' ? '' : pathNote(raw)}`;
+      text = `${isA(note)}. ${raw === '-' ? (cmd === 'cd' ? '바로 전에 있던 폴더를 뜻해요.' : '파일 대신 키보드나 앞 명령에서 온 글을 뜻해요.') : mode ? `숫자 하나가 한 칸이에요: ${mode}` : note === '찾을 글자' || note === '출력할 글자' ? '' : pathNote(raw)}`;
     }
     return [{ from, to: at, word: raw, note: text.trim() }];
   });
@@ -145,6 +158,8 @@ const ERROR_KO = {
   '-r not specified; omitting directory': '`-r`을 붙이지 않아서 **폴더를 건너뛰었다**는 뜻이에요.', 'missing destination file operand after': '**도착할 곳을 적지 않았다**는 뜻이에요.', 'missing file operand': '**다룰 파일을 적지 않았다**는 뜻이에요.', 'missing operand': '**대상을 적지 않았다**는 뜻이에요.',
   'invalid option': '**그런 옵션은 없다**는 뜻이에요.', 'invalid mode': '**권한을 잘못 적었다**는 뜻이에요.', 'too many arguments': '**적은 것이 너무 많다**는 뜻이에요.', 'for more information': '더 알고 싶으면 앞에 적힌 `--help` 명령을 입력해 보라는 안내예요.',
   'illegal option': '**그런 옵션은 없다**는 뜻이에요.', 'unrecognized option': '**모르는 옵션**이라는 뜻이에요.', 'no matches found': '**맞는 이름이 하나도 없다**는 뜻이에요. 그래서 명령을 실행하지 않았어요.',
+  'Connection refused': '**그 포트로는 접속을 받지 않는다**는 뜻이에요.', 'unknown user': '**그런 계정이 없다**는 뜻이에요.', 'invalid number': '**숫자를 잘못 적었다**는 뜻이에요.', 'invalid context length argument': '**줄 수를 잘못 적었다**는 뜻이에요.', 'invalid field specification': '**칸 번호를 잘못 적었다**는 뜻이에요.',
+  'cannot both summarize and show all entries': '`-s`와 `-a`는 **함께 쓸 수 없다**는 뜻이에요.', 'cannot print': '이 옵션만으로는 출력할 수 없다는 뜻이에요.', 'Expected a positive decimal integer argument': '**0보다 크거나 같은 숫자를 적어야 한다**는 뜻이에요.',
   'not copied': '**복사하지 않았다**는 뜻이에요.', 'are identical': '**원본과 도착할 곳이 같다**는 뜻이에요.', 'does not exist': '**그런 폴더가 없다**는 뜻이에요.', 'Invalid argument': '**그렇게는 할 수 없다**는 뜻이에요.', rename: '옮기거나 이름을 바꾸려던 중이었다는 뜻이에요.',
   'Unable to change file mode on': '권한을 바꾸지 못했다는 뜻이에요. 이유는 뒤에 나와요.', 'Invalid file mode': '**권한을 잘못 적었다**는 뜻이에요.', 'unknown primary or operator': '**그런 조건은 없다**는 뜻이에요.', 'requires additional arguments': '**뒤에 값을 더 적어야 한다**는 뜻이에요.',
   'parse error near': '**이 근처에서 문장을 읽지 못했다**는 뜻이에요.', 'string not in pwd': '**이동할 곳을 두 개 적어서** 읽지 못했다는 뜻이에요.', 'sure you want to delete': '**정말 지울지** 물어보는 말이에요.', usage: '바르게 쓰는 방법을 알려 주는 줄이에요. 대괄호 안은 적지 않아도 돼요.',
@@ -161,18 +176,25 @@ const LINES_KO = [
   ['ls', /^(total) (\S+)$/, (m, { mac }) => ['목록에 나온 것들이 디스크에서 차지하는 크기의 합이에요.', `크기의 합이에요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}. 파일 개수가 아니에요.`]],
   ['df', /^(Filesystem) +(\S+) +(Used) +(Avail\w*) +(Use%) +(Mounted on)$/, () => ['디스크(저장 장치)의 이름이에요.', '전체 크기예요.', '이미 쓴 크기예요.', '아직 쓸 수 있는 크기예요.', '쓴 비율이에요. 100%에 가까우면 새 기록을 저장하지 못할 수 있어요.', '이 디스크가 연결된 폴더예요.']],
   ['df', /^(\S+) +(\S+) +(\S+) +(\S+) +(\d+%) +(\/.*)$/, () => ['디스크(저장 장치)의 이름이에요.', '전체 크기예요.', '이미 쓴 크기예요.', '아직 쓸 수 있는 크기예요.', '쓴 비율이에요. 100%에 가까우면 위험해요.', '이 디스크가 연결된 폴더예요. 이 폴더에 저장하면 이 디스크를 써요.']],
-  ['du', /^(\S+)\s+(.+)$/, () => ['이 폴더나 파일이 차지하는 크기예요. K, M, G로 갈수록 약 1000배씩 커요.', '크기를 잰 곳이에요.']],
+  ['du', /^(\S+)\s+(.+)$/, (m) => ['이 폴더나 파일이 차지하는 크기예요. K, M, G로 갈수록 약 1000배씩 커요.', m[2] === 'total' ? '위에 나온 크기를 모두 더했다는 표시예요.' : '크기를 잰 곳이에요.']],
+  ['uname', /^(Linux|Darwin) (\S+) (\d\S+) (.+?) ((?:x86_64|arm64).*)$/, () => ['운영체제의 이름이에요. `Linux`는 리눅스, `Darwin`은 맥이에요.', '컴퓨터 이름이에요.', '커널(운영체제의 중심 프로그램)의 버전이에요.', '커널을 만든 날과 만든 방식이에요.', 'CPU의 종류예요. `x86_64`는 인텔이나 AMD, `arm64`는 애플 실리콘 같은 ARM 계열이에요.']],
+  ['chmod', /^mode of '(.+)' (changed from|retained as) (\d{4}) \((\S+)\)(?: to (\d{4}) \((\S+)\))?$/, (m) => ['권한을 다룬 대상이에요.', m[5] ? '권한이 바뀌었다는 뜻이에요. 앞이 원래 권한, 뒤가 새 권한이에요.' : '이미 같은 권한이라 그대로 두었다는 뜻이에요.', '숫자로 적은 권한이에요.', '글자로 적은 권한이에요. 세 글자씩 소유자, 그룹, 그 외 사용자예요.', '숫자로 적은 새 권한이에요.', '글자로 적은 새 권한이에요.']],
+  ['chown', /^(?:changed )?((?:ownership|group) of) '(.+)' (?:(retained) as (\S+)|from (\S+) to (\S+))$/, () => ['소유자나 그룹을 다뤘다는 뜻이에요.', '소유자나 그룹을 바꾸려던 대상이에요.', '원래와 같아서 그대로 두었다는 뜻이에요.', '지금의 소유자나 그룹이에요.', '원래 소유자나 그룹이에요.', '새 소유자나 그룹이에요.']],
+  ['rmdir', /^(?:rmdir: )?(removing directory), '(.+)'$/, () => ['폴더를 지우려고 한다는 뜻이에요. 바로 뒤에 오류가 없으면 지운 거예요.', '지울 폴더예요.']],
+  ['', /^==> (.+) <==$/, () => ['어느 파일인지 알려 주는 제목이에요. 이 아래가 그 파일의 내용이에요.']],
+  ['grep', /^(--)$/, () => ['떨어져 있는 묶음 사이를 나누는 표시예요. 이 사이의 줄은 건너뛰었어요.']],
   ['id', /^(uid=\S+) (gid=\S+) (groups=.*)$/, () => ['내 계정의 번호와 이름이에요.', '기본 그룹의 번호와 이름이에요. 새로 만든 파일은 이 그룹에 속해요.', '내가 속한 모든 그룹이에요. 그룹 권한이 있는 파일을 함께 쓸 수 있어요.']],
   ['less', /^(~)$/, () => ['파일이 여기서 끝났다는 표시예요. 더 읽을 줄이 없어요.']],
   ['history', /^ *(\d+) +(.+)$/, () => ['몇 번째로 입력한 명령인지예요.', '그때 입력한 명령이에요. 방향키 ↑로 다시 불러올 수 있어요.']],
-  ['wc', /^ *(\d+)(?: +(\d+) +(\d+))?(?: +(\S+))?$/, (m) => (m[2] ? ['줄 수예요.', '단어 수예요.', '바이트 수(크기)예요.', '센 파일이에요.'] : ['세어서 나온 개수예요. `-l`은 줄, `-w`는 단어, `-c`는 바이트 수를 세요.', '', '', '센 파일이에요.'])],
+  ['wc', /^ *(\d+)(?: +(\d+) +(\d+))?(?: +(\S+))?$/, (m) => (m[2] ? ['줄 수예요.', '단어 수예요.', '바이트 수(크기)예요.', '센 파일이에요.'] : ['세어서 나온 개수예요. `-l`은 줄, `-w`는 단어, `-c`는 바이트, `-m`은 글자 수를 세고 `-L`은 가장 긴 줄의 길이를 재요.', '', '', '센 파일이에요.'])],
 ];
 const WHOLE = {
-  pwd: '지금 있는 폴더의 전체 주소(절대경로)예요.', whoami: '지금 일하고 있는 계정 이름이에요.', hostname: '지금 명령이 실행되는 컴퓨터의 이름이에요.', uname: '운영체제의 이름이에요. `Linux`는 리눅스, `Darwin`은 맥이에요.', groups: '내가 속한 그룹들이에요.',
+  pwd: '지금 있는 폴더의 전체 주소(절대경로)예요.', whoami: '지금 일하고 있는 계정 이름이에요.', hostname: '지금 명령이 실행되는 컴퓨터의 이름이에요.', uname: '컴퓨터의 정보예요. `Linux`는 리눅스, `Darwin`은 맥이에요. 숫자로 시작하면 커널의 버전, `x86_64`나 `arm64`면 CPU의 종류예요.', id: '계정이나 그룹의 번호, 또는 이름이에요.', groups: '내가 속한 그룹들이에요.',
   find: '조건에 맞는 것을 찾은 자리예요. 맨 앞의 `.`은 찾기 시작한 지금 폴더예요.', echo: '`echo` 뒤에 적은 글자가 그대로 나온 거예요.',
 };
 
-/* 출력이 어디서 나왔는지 실행 기록에서 뽑는다: 명령 이름들, 읽은 파일들, 목록에 나온 이름 → 폴더인가 */
+/* 출력이 어디서 나왔는지 실행 기록에서 뽑는다: 명령 이름들, 읽은 파일들, 목록에 나온 이름 → 폴더인가
+ *   ahead ls가 이름 앞에 붙인 칸들의 뜻, numbered 줄 번호를 붙였는가, signs 보이지 않는 글자를 기호로 바꿨는가, found grep이 줄 앞에 붙인 것 */
 function sourceOf(res) {
   const traces = res ? res.pipes.flat() : [];
   const names = new Map();
@@ -181,7 +203,12 @@ function sourceOf(res) {
       if (act.k === 'list') for (const n of act.names) names.set(n, !!pipe.b.fs.at(act.one && n === nameOf(act.path) ? act.path : joinOf(act.path, n))?.dir);
     }
   }
-  return { cmds: traces.map((t) => t.name).filter(Boolean), files: traces.flatMap((t) => t.acts.flatMap((x) => (x.k === 'lines' ? x.paths : []))).filter(Boolean), names, mac: !!res && Shell.host(res.was).os === 'mac' };
+  const mac = !!res && Shell.host(res.was).os === 'mac';
+  const used = (name, keys) => traces.some((t) => t.name === name && t.argv.slice(1).some((a) => /^-./.test(a) && splitOption(name, a, mac).some((x) => x.opt?.key && keys.includes(x.opt.key))));
+  const grep = traces.findLast((t) => t.name === 'grep')?.acts.find((x) => x.k === 'lines');
+  return { ahead: [used('ls', 'i') && '파일마다 붙은 **고유 번호**(inode)예요.', used('ls', 's') && `디스크에서 **차지하는 크기**예요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}.`].filter(Boolean),
+    numbered: used('cat', 'nb') || used('less', 'N'), signs: used('cat', 'AETvet'), found: grep && { named: [...grep.named].sort((a, b) => b.length - a.length), number: used('grep', 'n'), how: grep.how },
+    cmds: traces.map((t) => t.name).filter(Boolean), files: traces.flatMap((t) => t.acts.flatMap((x) => (x.k === 'lines' ? x.paths : []))).filter(Boolean), names, mac };
 }
 
 function logWords(line) {
@@ -207,6 +234,31 @@ function outWords(line, src, isError) {
       .filter((p) => !found.some((f) => f.from < p.to && f.to > p.from));
     return [...who, ...what, ...found].sort((a, b) => a.from - b.from);
   }
+  /* 줄 앞에 덧붙은 것과 끼워 넣은 기호를 먼저 풀이하고, 나머지는 원래 글처럼 읽는다. */
+  const then = (head, at, off) => [...head, ...shift(outWords(line.slice(at), { ...src, ...off }), at)];
+  if (src.signs) {
+    const signs = [...line.matchAll(/(\$)$|(\^I)|(?:M-\^?.)+/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[0], note: m[1] ? '줄이 여기서 끝난다는 표시예요.' : m[2] ? '탭 글자가 있는 자리예요.' : '한글처럼 영어가 아닌 글자를 기호로 바꿔 적은 거예요.' }));
+    return [...then([], 0, { signs: false }).filter((p) => !signs.some((s) => s.from < p.to && s.to > p.from)), ...signs].sort((a, b) => a.from - b.from);
+  }
+  if (src.ahead?.length) {
+    const head = match(line, new RegExp(`^${src.ahead.map(() => ' *(\\S+) ').join('')}(?=[-dl][-rwxsStT]{9})`), () => src.ahead);
+    if (head) return then(head, head.at(-1).to + 1, { ahead: [] });
+  }
+  if (src.found) {
+    const { named, number, how } = src.found;
+    if (how === 'l' || how === 'L') return [{ from: 0, to: line.length, word: line, note: `찾는 글자가 ${how === 'l' ? '들어 있는' : '없는'} **파일**이에요.` }];
+    const name = named.find((x) => line.startsWith(x) && /[:-]/.test(line[x.length] || ''));
+    const head = name ? [{ from: 0, to: name.length, word: name, note: `${line[name.length] === ':' ? '찾은 줄이' : '찾은 줄의 둘레에 있는 줄이'} 들어 있는 **파일**이에요.` }] : [];
+    const at = name ? name.length + 1 : 0;
+    const no = number && /^(\d+)([:-])/.exec(line.slice(at));
+    if (no) head.push({ from: at, to: at + no[1].length, word: no[1], note: `${no[2] === ':' ? '' : '찾은 줄의 둘레에 있는 줄이에요. '}그 파일의 **몇 번째 줄**인지예요.` });
+    if (how === 'c' && /^\d+$/.test(line.slice(at))) return [...head, { from: at, to: line.length, word: line.slice(at), note: '조건에 맞는 **줄의 수**예요.' }];
+    if (head.length) return then(head, at + (no ? no[0].length : 0), { found: null });
+  }
+  if (src.numbered) {
+    const head = match(line, /^ *(\d+)[\t ]/, () => ['몇 번째 줄인지 알려 주려고 붙인 **줄 번호**예요. 파일에 적힌 글자는 아니에요.']);
+    if (head) return then(head, head[0].to + 1, { numbered: false });
+  }
   for (const name of src.cmds.toReversed()) {
     const own = CMDS[name]?.words?.(line);
     if (own?.length) return own;
@@ -215,16 +267,14 @@ function outWords(line, src, isError) {
     const got = (!cmd || src.cmds.includes(cmd)) && match(line, re, notes, src);
     if (got?.length) return got;
   }
-  if (src.cmds.includes('grep')) { // 파일 이름과 줄 번호가 앞에 붙은 결과
-    const head = match(line, /^(?:([^\s:]*[./][^\s:]*):)?(\d+)?:?(?=.)/, () => ['찾은 줄이 들어 있는 **파일**이에요.', '그 파일의 **몇 번째 줄**인지예요.']);
-    const cut = head?.length ? head.at(-1).to + 1 : 0;
-    if (cut && line[cut - 1] === ':') return [...head, ...shift(outWords(line.slice(cut), { ...src, cmds: [] }), cut)];
-  }
   const log = logWords(line);
   if (log?.length) return log;
+  let ahead = 0;
   const listed = [...line.matchAll(/'[^']+'|"[^"]+"|\S+/g)].flatMap((m) => {
-    const name = m[0].replace(/^(['"])(.*)\1$/, '$2').replace(/[/*@]$/, '');
-    return src.names.has(name) ? [{ from: m.index, to: m.index + m[0].length, word: name, note: src.names.get(name) ? '**폴더**예요. 색깔이 있는 이름은 대개 폴더예요. 들어가려면 `cd`를 써요.' : '**파일**이에요. 글이 적힌 파일이라면 `cat`으로 읽을 수 있어요.' }] : [];
+    if (src.names.size && src.ahead?.[ahead] && /^\d/.test(m[0])) return [{ from: m.index, to: m.index + m[0].length, word: m[0], note: src.ahead[ahead++] }];
+    ahead = 0;
+    const [raw, name] = [m[0], m[0].replace(/,$/, '')].map((s) => [s, s.replace(/^(['"])(.*)\1$/, '$2').replace(/[/*@]$/, '')]).find(([, x]) => src.names.has(x)) || []; // ls -m은 이름 뒤에 쉼표를 붙인다
+    return raw ? [{ from: m.index, to: m.index + raw.length, word: raw, note: src.names.get(name) ? '**폴더**예요. 색깔이 있는 이름은 대개 폴더예요. 들어가려면 `cd`를 써요.' : '**파일**이에요. 글이 적힌 파일이라면 `cat`으로 읽을 수 있어요.' }] : [];
   });
   if (listed.length) return listed;
   const whole = src.cmds.length === 1 && WHOLE[src.cmds[0]];

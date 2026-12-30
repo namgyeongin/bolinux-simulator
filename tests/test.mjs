@@ -4,10 +4,14 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['fs', 'shell', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
+const files = ['fs', 'shell', 'options', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
-const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor })`);
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, OPTIONS, optionsOf, optionLine, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor })`);
 const { Fs, F, D, Shell } = app;
+
+/* 화면을 그리는 파일까지 모두 한자리에서 읽는다. 이름이 겹치거나 문법이 틀리면 여기서 멈춘다. */
+const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+new Function([...page.matchAll(/<script src="(.+?)"/g)].map((m) => readFileSync(new URL('../' + m[1], import.meta.url), 'utf8')).join('\n'));
 
 let pass = 0;
 const fails = [];
@@ -268,7 +272,7 @@ for (const [line, part, want] of [
 const logged = outWords('2026-01-02 03:04:05 ERROR payment timeout', { cmds: ['tail'], files: [], names: new Map() }, false);
 check('로그에서 ERROR', /오류/.test(pick(logged, '2026-01-02 03:04:05 ERROR payment timeout', 'ERROR', true)), true);
 
-for (const file of ['courses', 'mac']) (await import(`./${file}.mjs`)).default({ app, check, run, pick });
+for (const file of ['courses', 'mac', 'options']) (await import(`./${file}.mjs`)).default({ app, check, run, world, pick });
 console.log(fails.join('\n'));
 console.log(`${pass}개 통과, ${fails.length}개 실패`);
 process.exitCode = fails.length ? 1 : 0;

@@ -96,26 +96,31 @@ const WHY = [
   [/rm: .*Is a directory/, '폴더라서 지우지 않았어요', '`rm`은 기본적으로 파일만 지워요. 폴더를 안의 내용까지 지우려면 `-r`이 필요해요. 되돌릴 수 없으니 `ls`로 안을 먼저 확인하세요.'],
   [/Is a directory|is a directory/, '파일이 아니라 폴더예요', '이 명령은 파일의 내용을 다뤄요. 폴더 안에 무엇이 있는지 보려면 `ls`를 쓰세요.'],
   [/File exists/, '같은 이름이 이미 있어요', '한 폴더 안에는 같은 이름을 두 번 쓸 수 없어요. 다른 이름을 쓰거나, 이미 있는 것을 확인해 보세요.'],
-  [/not empty/, '폴더가 비어 있지 않아요', '`rmdir`은 빈 폴더만 지워요. 안에 무엇이 있는지 `ls`로 확인해 보세요.'],
+  [/not empty/, '폴더가 비어 있지 않아요', '`rmdir`과 `rm -d`는 빈 폴더만 지워요. 안에 무엇이 있는지 `ls`로 확인해 보세요.'],
   [/not a directory|Not a directory/, '도착할 곳이 폴더가 아니에요', '여러 개를 한 번에 옮기거나 이름 끝에 `/`를 붙이려면 도착할 곳이 이미 있는 폴더여야 해요.'],
   [/same file/, '원본과 도착할 곳이 같아요', '같은 파일을 같은 자리에 둘 수는 없어요. 다른 이름이나 다른 폴더를 적어 주세요.'],
   [/into itself|subdirectory of itself|Invalid argument/, '자기 자신 안으로는 넣을 수 없어요', '상자를 그 상자 안에 넣을 수 없는 것과 같아요. 폴더 바깥을 도착할 곳으로 정해 주세요.'],
   [/missing destination/, '도착할 곳이 빠졌어요', '원본 다음에 어디로 보낼지 한 칸 띄고 적어 주세요.'],
   [/missing .*operand|Usage: grep/, '대상이 빠졌어요', '명령어 뒤에 무엇을 다룰지 한 칸 띄고 적어 주세요.'],
   [/too many arguments/, '이동할 곳은 하나만 적어야 해요', '이름에 띄어쓰기가 있는 폴더라면 `"폴더 이름"`처럼 따옴표로 감싸 주세요.'],
-  [/invalid option|requires an argument/, '옵션을 읽지 못했어요', '`-` 뒤의 글자가 옵션이에요. `--help`를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.'],
+  [/invalid option|unrecognized option|requires an argument/, '옵션을 읽지 못했어요', '`-` 뒤의 글자가 옵션이에요. `--help`를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.'],
   [/invalid mode/, '권한 표기가 맞지 않아요', '`640`처럼 0부터 7까지의 숫자 세 개나, `u+x` 같은 기호로 적어 주세요.'],
   [/invalid (user|group)/, '그런 사용자나 그룹이 없어요', '`소유자:그룹` 순서로 적었는지, 이름이 맞는지 확인해 보세요.'],
   [/unquoted pattern|must precede/, '별표를 셸이 먼저 바꿔 버렸어요', '`*`를 따옴표 없이 쓰면 셸이 현재 폴더의 파일 이름들로 바꾼 뒤에 `find`에 넘겨요. `"*.log"`처럼 따옴표로 감싸 주세요.'],
   [/dangerous to operate/, '맨 위 폴더는 지울 수 없어요', '`/`를 지우면 시스템 전체가 사라져요. 실제로도 막혀 있는 명령이에요.'],
   [/refusing to remove/, '현재 폴더와 상위 폴더는 이렇게 지울 수 없어요', '`.`은 현재 폴더, `..`은 한 단계 위 폴더를 뜻해요. 지울 대상의 이름을 정확히 적어 주세요.'],
   [/not in the sudoers/, '이 계정은 관리자 권한을 쓸 수 없어요', '서버 관리자가 허용한 계정만 `sudo`를 쓸 수 있어요. 실제 업무에서는 담당자에게 요청해야 해요.'],
+  [/unknown user/, '그런 계정이 없어요', '`-u` 뒤에는 이 컴퓨터에 있는 계정 이름을 적어요. 철자를 확인해 보세요.'],
+  [/Connection refused/, '그 포트로는 접속할 수 없어요', '서버는 있지만 그 번호로는 접속을 받지 않아요. ssh는 보통 22번을 써서, 따로 안내받은 번호가 없다면 `-p`를 빼도 돼요.'],
+  [/invalid (number|context|max|field)|Expected a positive|invalid argument/, '옵션에 넣은 값을 읽지 못했어요', '옵션 바로 뒤에는 `5`처럼 숫자로 된 값을 적어 주세요.'],
+  [/cannot both summarize/, '`-s`와 `-a`는 함께 쓸 수 없어요', '`-s`는 합계만, `-a`는 파일까지 모두 보여 달라는 뜻이라 서로 반대예요. 하나만 골라 주세요.'],
+  [/cannot print/, '옵션을 짝지어 써야 해요', '`-n`은 `-u`, `-g`, `-G` 가운데 하나와 함께 써요. 예를 들어 `id -un`은 계정 이름만 보여줘요.'],
   [/not resolve hostname/, '그런 이름의 서버를 찾지 못했어요', '서버 이름의 철자를 확인해 보세요.'],
 ];
 
 const quote = (paths) => paths.map((p) => `\`${p}\``).join(', ');
 /* wc가 출력한 숫자들의 이름 */
-const countsOf = (t) => t.kinds.map((k) => ({ l: '줄 수', w: '단어 수', m: '글자 수', c: '바이트 수' })[k]).join(', ');
+const countsOf = (t) => t.kinds.map((k) => ({ l: '줄 수', w: '단어 수', m: '글자 수', c: '바이트 수', L: '가장 긴 줄의 길이' })[k]).join(', ');
 
 /* -n이나 -i로 덮어쓰지 않았을 때, 지우지 않겠다고 답했을 때 */
 const SAME = ['바뀐 것이 없어요', '파일과 폴더가 모두 그대로 있어요.'];
@@ -151,7 +156,7 @@ function success(t, pipe) {
       return ['목록만 보여줬어요', `${away ? `${quote([...new Set(lists.map((a) => a.path))])}의 내용을 봤지만, ` : ''}현재 위치는 그대로 \`${cwd}\`예요.${lists.some((a) => a.all) ? ' 이름이 `.`으로 시작하는 항목은 평소에 숨겨져 있어요.' : ''}`];
     }
     case 'mkdir': return ['새 폴더를 만들었어요', `${quote(acts('new').map((a) => a.path))} 폴더가 생겼어요. ${quiet}`];
-    case 'touch': return act('new') ? ['빈 파일을 만들었어요', `${quote(acts('new').map((a) => a.path))} 파일이 생겼어요. ${quiet}`] : ['수정 시각만 바뀌었어요', '이미 있는 파일이라 내용은 그대로 두고 시각만 지금으로 바꿨어요.'];
+    case 'touch': return !act('new') && !act('touch') ? ['없는 파일이라 만들지 않았어요', '`-c`를 붙이면 이미 있는 파일의 시각만 바꾸고, 없는 파일은 새로 만들지 않아요.'] : act('new') ? ['빈 파일을 만들었어요', `${quote(acts('new').map((a) => a.path))} 파일이 생겼어요. ${quiet}`] : ['수정 시각만 바뀌었어요', '이미 있는 파일이라 내용은 그대로 두고 시각만 지금으로 바꿨어요.'];
     case 'cp': {
       const [m, ...more] = acts('copy');
       if (!m) return SAME;
@@ -167,13 +172,18 @@ function success(t, pipe) {
     }
     case 'rm': case 'rmdir': return act('del') ? ['지웠어요', `${[...acts('del').slice(0, -1).map((a) => `\`${a.path}\``), josa(acts('del').at(-1).path, '이', '가')].join(', ')} 사라졌어요. 실제로는 휴지통을 거치지 않아서 되돌릴 수 없어요.`] : SAME;
     case 'cat': return t.out ? ['파일 내용을 모두 출력했어요', '읽기만 했기 때문에 파일은 바뀌지 않았어요. 긴 파일이라면 `less`나 `head`가 보기 편해요.'] : ['내용이 없는 파일이에요', '파일은 있지만 안이 비어 있어서 출력도 없어요.'];
-    case 'head': return ['앞부분만 출력했어요', `맨 위에서부터 ${chunks(t.out).length}줄을 보여줬어요. 파일은 그대로예요.`];
+    case 'head': if (t.bytes) return ['앞부분만 출력했어요', '줄 대신 바이트 수를 세어서 잘랐어요. 한글은 한 글자가 3바이트라서 글자 중간에서 잘릴 수 있어요.'];
+      return ['앞부분만 출력했어요', `맨 위에서부터 ${chunks(t.out).length}줄을 보여줬어요. 파일은 그대로예요.`];
     case 'tail': return ['끝부분만 출력했어요', '맨 아래쪽 줄을 보여줬어요. 로그는 새 기록이 끝에 쌓이기 때문에 자주 써요.'];
     case 'grep': {
-      const { lines, keep, how } = act('lines');
+      const { lines, keep, how, near } = act('lines');
       const some = `${lines.length.toLocaleString()}줄 가운데 ${keep.length.toLocaleString()}줄이`;
       return how === 'l' ? ['파일 이름만 출력했어요', '찾는 글자가 들어 있는 파일의 이름이에요. 줄 내용은 나오지 않아요.']
+        : how === 'L' ? ['찾는 글자가 없는 파일의 이름만 출력했어요', '줄 내용은 나오지 않아요.']
+        : how === 'q' ? ['찾는 글자가 있어요', '`-q`를 붙여서 화면에는 아무것도 나오지 않아요. 찾았는지만 알면 될 때 `&&`와 함께 써요.']
+        : how === 'o' ? ['찾은 글자만 출력했어요', '줄 전체가 아니라 찾는 글자와 맞는 부분만 한 줄에 하나씩 나와요.']
         : how === 'c' ? ['줄 수만 출력했어요', `${some} 조건에 맞아요. 줄 내용 대신 개수만 나와요.`]
+        : near ? ['찾은 줄과 그 둘레의 줄을 출력했어요', '앞뒤에 무슨 일이 있었는지 함께 볼 수 있어요. `--`는 떨어져 있는 묶음 사이라는 표시예요.']
         : [`찾는 글자가 ${how === 'v' ? '없는' : '있는'} 줄만 출력했어요`, `${some} 남았어요. 원본 파일은 바뀌지 않았어요.`];
     }
     case 'find': return act('find').hits.length ? ['조건에 맞는 것을 찾았어요', `하위 폴더까지 ${act('find').seen.length}곳을 살펴보고 ${act('find').hits.length}개를 찾았어요. 이름을 찾은 것이라 파일 내용은 열어 보지 않았어요.`] : ['맞는 것이 없어요', '끝까지 찾아봤지만 조건에 맞는 이름이 없어요. 시작 폴더와 이름을 다시 확인해 보세요.'];
@@ -187,9 +197,10 @@ function success(t, pipe) {
         : ['권한을 바꿨어요', `\`${nameOf(m.path)}\`의 권한이 \`${letters(m.a)}\`에서 \`${letters(m.b)}\`로 바뀌었어요. \`ls -l\`로 확인할 수 있어요.`];
     }
     case 'chown': { const m = act('own'); return ['소유자 정보를 바꿨어요', `이제 소유자는 \`${m.b.own}\`, 그룹은 \`${m.b.grp}\`예요. 권한 글자는 그대로지만 누구에게 적용되는지가 달라졌어요.`]; }
-    case 'whoami': case 'id': case 'groups': return ['계정을 확인했어요', t.sudo ? '`sudo`로 실행하는 동안에는 관리자(root)로 일해요.' : '파일 권한은 이 계정과 그룹을 기준으로 판단해요.'];
+    case 'whoami': case 'id': case 'groups': return ['계정을 확인했어요', t.sudo ? (t.sudo === 'root' ? '`sudo`로 실행하는 동안에는 관리자(root)로 일해요.' : `\`sudo -u\`로 실행하는 동안에는 \`${t.sudo}\` 계정으로 일해요.`) : '파일 권한은 이 계정과 그룹을 기준으로 판단해요.'];
     case 'hostname': return ['서버 이름을 확인했어요', `지금 입력하는 명령은 모두 \`${pipe.b.host}\`에서 실행돼요.`];
-    case 'uname': return act('os').name === 'Linux' ? ['여기는 리눅스예요', '`Linux`라고 나오면 리눅스예요. 어떤 리눅스인지는 `cat /etc/os-release`로 볼 수 있어요.']
+    case 'uname': if (t.argv.length > 1) return ['컴퓨터의 정보를 확인했어요', '운영체제 이름, 커널(운영체제의 중심 프로그램) 버전, CPU 종류처럼 옵션으로 고른 것이 차례로 나와요. 글자를 긁으면 뜻을 볼 수 있어요.'];
+      return act('os').name === 'Linux' ? ['여기는 리눅스예요', '`Linux`라고 나오면 리눅스예요. 어떤 리눅스인지는 `cat /etc/os-release`로 볼 수 있어요.']
       : ['여기는 맥이에요', '`Darwin`은 맥 운영체제의 바탕이 되는 시스템의 이름이에요. 명령은 리눅스와 거의 같지만 옵션과 결과가 조금씩 달라요.'];
     case 'df': return ['디스크 사용량을 확인했어요', '`Use%`가 100%에 가까우면 새 기록을 저장하지 못해 서비스가 멈출 수 있어요.'];
     case 'du': return ['차지하는 크기를 확인했어요', '왼쪽이 크기, 오른쪽이 경로예요. 가장 큰 곳부터 한 단계씩 들어가며 원인을 좁혀 보세요.'];
@@ -198,7 +209,8 @@ function success(t, pipe) {
     case 'clear': return ['화면을 지웠어요', '글자만 지웠어요. 파일과 현재 위치는 그대로예요.'];
     case 'echo': return ['글자를 그대로 출력했어요', '`>`나 `>>`를 붙이면 화면 대신 파일에 저장할 수 있어요.'];
     case 'less': return ['한 화면씩 보고 있어요', 'Space로 다음 화면, b로 이전 화면으로 가요. q를 누르면 터미널로 돌아와요.'];
-    case 'history': return ['입력했던 명령이에요', '방향키 ↑를 누르면 최근 명령부터 다시 불러올 수 있어요.'];
+    case 'history': if (!t.out) return ['명령 기록을 지웠어요', '방향키 ↑를 눌러도 이전 명령이 나오지 않아요. 파일과 폴더는 그대로예요.'];
+      return ['입력했던 명령이에요', '방향키 ↑를 누르면 최근 명령부터 다시 불러올 수 있어요.'];
     default: return t.name.includes('/') || ['bash', 'sh'].includes(t.name) ? ['스크립트를 실행했어요', '파일에 적힌 명령이 위에서부터 차례로 실행됐어요.'] : null;
   }
 }
@@ -241,39 +253,74 @@ function coach(res) {
 }
 
 /* 명령 해부: 한 줄을 조각으로 나누고 조각마다 뜻을 붙인다.
- * anatomy(line, mac) → [{ raw, kind: 'cmd' | 'opt' | 'arg' | 'op', note }] */
+ * anatomy(line, mac) → [{ raw, kind: 'cmd' | 'opt' | 'val' | 'arg' | 'op', note, opts 옵션이면 splitOption()이 나눈 것 }] */
 const OP_NOTE = { '|': '다음 명령으로', '>': '파일에 새로 쓰기', '>>': '파일 끝에 덧붙이기', '<': '파일에서 읽기', '2>': '오류만 파일로', '2>>': '오류만 덧붙이기', '&>': '모두 파일로', '2>&1': '오류도 함께', '&&': '성공하면 이어서', '||': '실패하면 대신', ';': '끝나면 이어서' };
 
-/* 값을 받는 옵션의 값에 붙일 뜻: tail -n 5의 5는 '5줄' */
-const VALUE_NOTE = { n: (v) => `${v}줄`, d: (v) => `${v}단계`, name: () => '찾을 이름', iname: () => '찾을 이름', type: (v) => ({ f: '파일만', d: '폴더만' })[v] || '종류', size: () => '기준 크기', maxdepth: (v) => `${v}단계` };
+/* 옵션에 넣은 값의 뜻: tail -n 5의 5는 '5줄'. 앞에서부터 처음 맞는 것을 쓴다. */
+const VALUE_NOTE = [
+  [/^(head|tail) (-n|--lines)|^grep (-[ABCm]|--.*(context|count))/, (v) => `${v}줄`], [/^(head|tail) (-c|--bytes)/, (v) => `${v}바이트`],
+  [/^du (-d|--max-depth)|^find -m(ax|in)depth/, (v) => `${v}단계`], [/^find -i?name/, () => '찾을 이름'], [/^find -type/, (v) => ({ f: '파일만', d: '폴더만' })[v] || '종류'], [/^find -size/, () => '기준 크기'],
+  [/^find -mtime/, (v) => (v[0] === '-' ? `${v.slice(1)}일 안` : v[0] === '+' ? `${v.slice(1)}일보다 전` : `${v}일 전`)], [/^find -mmin/, (v) => (v[0] === '-' ? `${v.slice(1)}분 안` : v[0] === '+' ? `${v.slice(1)}분보다 전` : `${v}분 전`)],
+  [/^find -(exec|ok)(dir)?$/, (v) => ({ '{}': '찾은 것의 이름이 들어갈 자리', ';': '명령이 여기서 끝난다는 표시', '+': '찾은 것을 한꺼번에 넣고 끝낸다는 표시' })[v] || '찾은 것마다 실행할 명령'],
+  [/^grep (-e|--regexp)/, () => '찾을 글자'], [/^sort (-k|--key)/, (v) => `${parseInt(v, 10)}번째 칸`], [/^sort (-t|--field)/, () => '칸을 나누는 글자'], [/^mkdir -(m|-mode)/, () => '새 권한'],
+  [/^(sudo -(u|-user)|ssh -l|find -user)/, () => '계정 이름'], [/^find -group/, () => '그룹 이름'], [/^ssh -p/, () => '포트 번호'],
+];
+const valueNote = (name, word, v) => VALUE_NOTE.find(([re]) => re.test(`${name} ${word}`))?.[1](v) || '앞 옵션에 넣은 값';
+
+/* 명령 이름 뒤의 단어마다 옵션인지(opts), 옵션에 넣은 값인지(of), 대상인지 가린다. → 받은 단어에 표시를 붙인 목록 */
+function sortWords(name, words, mac) {
+  const once = name === 'sudo' || name === 'echo' || (mac && ![...GNU_LIKE, 'find'].includes(name)); // 대상이 한 번 나오면 그 뒤를 모두 대상으로 읽는가
+  let of = null; // 값을 기다리는 옵션
+  let over = false;
+  return words.map((w) => {
+    const { text } = w;
+    if (of) {
+      const got = { ...w, of };
+      if (!/^-(exec|ok)/.test(of) || /^[;+]$/.test(text)) of = null; // find -exec 뒤로는 ;이나 +가 나올 때까지 모두 실행할 명령이다
+      return got;
+    }
+    if (over || !/^-./.test(text) || (name === 'chmod' && /^-[rwxX]+$/.test(text))) { over ||= once; return w; }
+    if (text === '--') { over = true; return { ...w, note: '여기부터는 옵션이 아니라는 표시' }; }
+    if (/^-\d+$/.test(text) && ['head', 'tail', 'grep'].includes(name)) return { ...w, note: name === 'grep' ? '찾은 줄의 위아래로 함께 볼 줄 수' : '출력할 줄 수' };
+    const opts = splitOption(name, text, mac);
+    const last = opts.at(-1);
+    if (last.opt?.val && !last.opt.maybe && last.value === undefined) of = last.word;
+    return { ...w, opts };
+  });
+}
+
 function anatomy(line, mac) {
   let list;
   try { list = parse(lex(line)); } catch { return []; }
   const out = [];
-  const add = (raw, kind, note = '') => out.push({ raw, kind, note });
+  const add = (raw, kind, note = '', opts) => out.push({ raw, kind, note, opts });
   list.forEach(({ pipe, next }, k) => {
     pipe.forEach((cmd, i) => {
       if (i) add('|', 'op', OP_NOTE['|']);
       const words = cmd.words.map((w) => ({ raw: w.raw, text: w.parts.map((p) => p.t).join('') }));
-      if (words[0]?.text === 'sudo') add(words.shift().raw, 'cmd', CMDS.sudo.ko);
+      const tell = (name, list, target) => list.forEach((w) => {
+        if (w.of) add(w.raw, 'val', valueNote(name, w.of, w.text));
+        else if (w.opts) add(w.raw, 'opt', w.opts.map((x) => x.opt?.note).filter(Boolean).join(' + ') || '모르는 옵션', w.opts);
+        else if (w.note) add(w.raw, 'opt', w.note);
+        else target(w);
+      });
+      if (words[0]?.text === 'sudo') {
+        add(words.shift().raw, 'cmd', CMDS.sudo.ko);
+        const marked = sortWords('sudo', words, mac);
+        const own = marked.findIndex((w) => !w.of && !w.opts);
+        tell('sudo', marked.slice(0, own < 0 ? marked.length : own));
+        words.splice(0, own < 0 ? words.length : own);
+      }
       const [first, ...rest] = words;
       if (first) {
-        const spec = CMDS[(ALIAS[first.text] || first.text).split(' ')[0]] || {};
+        const name = (!mac && ALIAS[first.text] || first.text).split(' ')[0];
+        const spec = CMDS[name] || {};
         add(first.raw, 'cmd', spec.ko || (first.text.includes('/') ? '이 파일을 실행' : '모르는 명령'));
-        let end = Infinity;
-        const isOpt = (w) => /^-./.test(w.text) && w.text !== '--' && rest.indexOf(w) < end;
-        const takes = (w, j) => j > 0 && isOpt(rest[j - 1]) && ((spec.value || '').includes(rest[j - 1].text.at(-1)) || first.text === 'find');
-        const isArg = (w, j) => !isOpt(w) && !takes(w, j);
-        if (mac && ![...GNU_LIKE, 'find'].includes(first.text) && rest.some(isArg)) end = rest.findIndex(isArg); // 맥은 이름이 한 번 나오면 그 뒤를 모두 이름으로 읽는다
-        const args = rest.filter(isArg);
-        rest.forEach((w, j) => {
-          if (isOpt(w)) {
-            const key = w.text.slice(1);
-            const notes = first.text === 'find' ? [spec.opts?.[key]] : [...key].filter((c) => !/\d/.test(c)).map((c) => spec.opts?.[c]);
-            add(w.raw, 'opt', /^-\d+$/.test(w.text) ? '출력할 줄 수' : notes.filter(Boolean).join(' + ') || '옵션');
-          } else if (takes(w, j)) add(w.raw, 'opt', (VALUE_NOTE[rest[j - 1].text.slice(1)] || VALUE_NOTE[rest[j - 1].text.at(-1)])(w.text));
-          else if (spec === CMDS.echo) { if (w === args[0]) add(args.map((a) => a.raw).join(' '), 'arg', '출력할 글자'); }
-          else add(w.raw, 'arg', spec.label ? spec.label(args.indexOf(w), args.length) : '대상');
+        const marked = CMDS[name] ? sortWords(name, rest, mac) : rest;
+        const args = marked.filter((w) => !w.of && !w.opts && !w.note);
+        const label = given(name, marked) ? (n) => spec.label(n + 1) : spec.label;
+        tell(name, marked, (w) => {
+          if (spec === CMDS.echo) { if (w === args[0]) add(args.map((a) => a.raw).join(' '), 'arg', '출력할 글자'); } else add(w.raw, 'arg', label ? label(args.indexOf(w), args.length) : '대상');
         });
       }
       for (const { op, target } of cmd.redirs) {
@@ -285,3 +332,5 @@ function anatomy(line, mac) {
   });
   return out;
 }
+/* grep -e처럼 첫 대상을 옵션으로 이미 적었는가 */
+const given = (name, words) => name === 'grep' && words.some((w) => w.opts?.some((x) => ['e', 'f'].includes(x.opt?.key)));

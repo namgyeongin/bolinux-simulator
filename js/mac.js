@@ -55,8 +55,12 @@ const MAC_SAYS = [
   [/^(\w+): missing [^]*$/, (m) => withUsage('', m[1])],
   [/^Usage: grep [^]*$/, () => MAC_USAGE.grep],
   [/^chmod: invalid mode: ‘(.+)’[^]*$/, 'chmod: Invalid file mode: $1'],
-  [/^head: invalid number of lines: ‘(.+)’$/, 'head: illegal line count -- $1'],
-  [/^tail: invalid number of lines: ‘(.+)’$/, 'tail: illegal offset -- $1'],
+  [/^mkdir: invalid mode ‘(.+)’$/, 'mkdir: invalid file mode: $1'],
+  [/^head: invalid number of (line|byte)s: ‘(.+)’$/, 'head: illegal $1 count -- $2'],
+  [/^tail: invalid number of (?:lines|bytes): ‘(.+)’$/, 'tail: illegal offset -- $1'],
+  [/^find: invalid argument `(.+)' to `(.+)'$/, 'find: $2: $1: illegal time value'],
+  [/^find: Expected .* argument to (.+), but got ‘(.+)’$/, 'find: $1: $2: illegal numeric value'],
+  [/^find: invalid (user|group) name .* argument to (.+): ‘(.+)’$/, 'find: $2: $3: no such $1'],
   [/^grep: Unmatched .*$/, 'grep: brackets ([ ]) not balanced'],
   // 파일과 폴더
   [/^ls: cannot open directory '(.+)': (.+)$/, (m) => `ls: ${m[1].split('/').at(-1) || m[1]}: ${m[2]}`],
@@ -110,7 +114,7 @@ function macErr(text, c) {
 function optionsFirst(t) {
   const words = t.words.map((w) => w.raw);
   const front = [];
-  for (let i; (i = words.findIndex((x, k) => k && /^-./.test(x))) > 0;) front.push(...words.splice(i, (CMDS[t.name].value || '').includes(words[i].at(-1)) ? 2 : 1));
+  for (let i; (i = words.findIndex((x, k) => k && /^-./.test(x))) > 0;) front.push(...words.splice(i, splitOption(t.name, words[i], true).some((x) => x.opt?.val && x.value === undefined) ? 2 : 1));
   return [words[0], ...front, ...words.slice(1)].join(' ');
 }
 

@@ -379,7 +379,7 @@ class Ctx {
     if (args[0] === '--help') {
       const none = this.mac && MAC_USAGE[name] && name !== 'grep'; // 맥의 기본 명령에는 대개 --help가 없다
       if (none) this.fail(usage(this, "unrecognized option '--help'").message);
-      this.r.out.push({ fd: 'sim', s: helpText(name) });
+      this.r.out.push({ fd: 'sim', s: helpText(name, this.mac) });
       return none ? 1 : 0;
     }
     let code;

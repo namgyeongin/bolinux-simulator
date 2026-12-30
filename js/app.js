@@ -324,7 +324,7 @@ class Lab {
       undo: () => this.undo(),
       reset: () => { this.el.classList.remove('passed'); this.begin(); },
       demo: () => { this.term.focus(); this.term.demo(this.step.demo); },
-      fill: () => this.term.fill(b.textContent),
+      fill: () => this.term.fill(b.textContent + (b.closest('.cmds') ? ' ' : '')), // 옵션 뒤에는 대상을 이어서 적는다
       says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
       check: () => this.check(true),
       hint: () => { this.hints++; this.drawHints(); },
@@ -446,9 +446,21 @@ class Lab {
         <ul>${vary.map(([line, linux, apple]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${side(!on, '리눅스', linux)}${side(on, '맥', apple)}</li>`).join('')}</ul>
         <p><b>옵션은 이름 앞에, 이름은 대소문자까지 그대로</b> 적으면 어디서나 통해요. 회사 서버는 대부분 리눅스라서, 맥을 쓰더라도 접속한 뒤에는 리눅스 문법을 써요.</p></details>`;
   }
+  /* 명령 한 줄. 누르면 붙일 수 있는 옵션이 펼쳐진다. 실행되지 않는 옵션은 뜻만 보여준다. */
+  commandHtml(name) {
+    const all = optionsOf(name, this.course.env === 'mac');
+    const head = `<code>${name}</code><span>${CMDS[name].ko}</span>`;
+    if (!all.length) return `<p>${head}</p>`;
+    const list = (runs) => `<ul>${all.filter((x) => x.runs === runs).map((x) => {
+      const code = `<code>${esc(optionLine(name, x))}</code>`;
+      return `<li>${runs ? `<button data-do="fill">${code}</button>` : code}<span>${esc(x.note)}${x.key && x.long[0] ? `<small>--${x.long[0]}</small>` : ''}</span></li>`;
+    }).join('')}</ul>`;
+    const off = all.filter((x) => !x.runs).length;
+    return `<details><summary>${head}<small>옵션 ${all.length}개</small>${icon('down', 14)}</summary>${off < all.length ? list(true) : ''}${off ? `<details class="off" ${off === all.length ? 'open' : ''}><summary><span>뜻만 알아 두는 옵션 ${off}개</span>${icon('down', 13)}</summary><p>이 실습에서는 실행되지 않아요.</p>${list(false)}</details>` : ''}</details>`;
+  }
   freeHtml() {
-    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id'], '환경과 서버': ['uname', ...({ moba: ['hostname', 'ssh', 'df', 'du'], mac: ['ssh'] }[this.course.env] || [])], '화면': ['clear', 'history', 'help'] };
-    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
+    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id', 'groups'], '환경과 서버': ['uname', 'hostname', ...({ moba: ['ssh', 'exit', 'df', 'du'], mac: ['ssh', 'exit'] }[this.course.env] || []), 'bash'], '화면': ['clear', 'history', 'help'] };
+    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }

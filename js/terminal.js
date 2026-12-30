@@ -287,8 +287,8 @@ class Terminal {
   }
 
   /* ── less ── */
-  openPager({ title, text }) {
-    const rows = text.replace(/\n$/, '').split('\n').flatMap((line) => fold(line, this.cols()));
+  openPager({ title, text, chop }) {
+    const rows = text.replace(/\n$/, '').split('\n').flatMap((line) => fold(line, this.cols()).slice(0, chop ? 1 : undefined));
     const box = this.el.appendChild(el('<div class="pager" tabindex="-1"><pre class="out"></pre><span></span></div>'));
     $('pre', box).src = this.src;
     box.addEventListener('keydown', (e) => this.pagerKey(e));

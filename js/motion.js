@@ -537,15 +537,17 @@ function pickLines(total, keep, room) {
 function flowSay(t, input, output) {
   const n = (x) => x.toLocaleString();
   const drop = `${n(input)}줄\u00a0→\u00a0${n(output)}줄`;
-  const word = t.argv.slice(1).find((a) => a[0] !== '-') || '';
-  const how = t.acts.find((a) => a.k === 'lines')?.how;
+  const word = t.word || '';
+  const { how, near } = t.acts.find((a) => a.k === 'lines') || {};
+  if (t.bytes) return `${josa(t.name, '은', '는')} 줄 대신 바이트 수를 세어서 필요한 만큼만 골라요.`;
   switch (t.name) {
     case 'cat': return '`cat`이 처음부터 끝까지 모두 읽어요.';
     case 'less': return '`less`는 한 화면씩 끊어서 보여줘요.';
     case 'head': return `\`head\`는 맨 위에서부터 필요한 만큼만 골라요. ${drop}`;
     case 'tail': return `\`tail\`은 맨 아래쪽 줄만 남겨요. ${drop}`;
-    case 'grep': return how === 'c' ? `${josa(word, '이', '가')} 들어 있는 줄이 몇 개인지 세요.` : how === 'l' ? `${josa(word, '이', '가')} 들어 있는 파일의 이름만 내보내요.`
-      : `한 줄씩 확인해서 ${josa(word, '이', '가')} ${how === 'v' ? '없는' : '들어 있는'} 줄만 통과시켜요. ${drop}`;
+    case 'grep': return how === 'c' ? `${josa(word, '이', '가')} 들어 있는 줄이 몇 개인지 세요.` : how === 'l' || how === 'L' ? `${josa(word, '이', '가')} ${how === 'l' ? '들어 있는' : '없는'} 파일의 이름만 내보내요.`
+      : how === 'q' ? `${josa(word, '이', '가')} 들어 있는지 확인만 하고 아무것도 내보내지 않아요.` : how === 'o' ? `${josa(word, '을', '를')} 찾아서 그 글자만 내보내요.`
+      : `한 줄씩 확인해서 ${josa(word, '이', '가')} ${how === 'v' ? '없는' : '들어 있는'} ${near ? '줄과 그 둘레의 줄을' : '줄만'} 통과시켜요. ${drop}`;
     case 'wc': return t.kinds.join() === 'l' ? `들어온 줄을 하나씩 세요. 모두 ${n(input)}줄이에요.` : `들어온 내용의 ${countsOf(t)}를 세요.`;
     case 'sort': return '줄을 순서대로 다시 늘어놓아요.';
     case 'echo': return '`echo`는 뒤에 적은 글자를 그대로 내보내요.';
@@ -577,7 +579,7 @@ function flowScene(m, box, { pipe }) {
   const want = cards.map((c, k) => Math.max(1, Math.min(10, c.lines.length + (k === cards.length - 1 ? old.length : 0))));
   const rooms = cards.map(() => 0);
   while (spare > 0 && rooms.some((r, k) => r < want[k])) for (let k = cards.length - 1; k >= 0; k--) if (spare > 0 && rooms[k] < want[k]) { rooms[k]++; spare--; }
-  const watch = pipe[0].name === 'tail' && pipe[0].argv.some((x) => /^-\w*f/.test(x));
+  const watch = pipe[0].name === 'tail' && pipe[0].argv.some((x) => /^-\w*f/i.test(x));
   const inputs = cards.length > pipe.length ? cards.slice(0, -1) : [null, ...cards.slice(0, -1)];
   const flow = box.appendChild(el('<div class="flow"></div>'));
   const row = (text, i, re) => `<div class="ln" data-i="${i}">${re ? esc(text).replace(new RegExp(re.source, re.flags), (x) => (x ? `<mark>${x}</mark>` : x)) : esc(text) || '&nbsp;'}</div>`;
