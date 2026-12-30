@@ -100,9 +100,10 @@ code u { text-decoration: none; white-space: nowrap; }
 
 .guide { display: flex; flex-direction: column; min-height: 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .g-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 22px; }
-.g-kind { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--plum); }
-.g-kind.g { color: var(--blue); } .g-kind.m { color: #c2410c; }
-.fold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; margin-right: -6px; border-radius: 7px; font-size: 12.5px; color: var(--ink3); }
+.g-scroll .g-kind { --k: var(--plum); display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--k); }
+.g-scroll .g-kind.g { --k: var(--blue); } .g-scroll .g-kind.m { --k: #c2410c; }
+.g-scroll .g-kind b { padding: 0 7px; border-radius: 6px; background: var(--k); color: #fff; line-height: 1.65; font-variant-numeric: tabular-nums; }
+.fold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; margin: 0 -6px 0 auto; border-radius: 7px; font-size: 12.5px; color: var(--ink3); }
 .fold:hover { background: #f1f0f6; color: var(--ink); }
 .guide h1 { margin: 4px 0 14px; font-size: 21px; line-height: 1.4; font-weight: 750; letter-spacing: -.02em; }
 .g-scroll h2 { margin: 18px 0 3px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
@@ -110,7 +111,6 @@ code u { text-decoration: none; white-space: nowrap; }
 .g-scroll p { color: var(--ink2); }
 .g-scroll p b { color: var(--ink); font-weight: 650; }
 .g-scroll p i { color: var(--ink); }
-.g-scroll .g-kind { color: var(--plum); } .g-scroll .g-kind.g { color: var(--blue); } .g-scroll .g-kind.m { color: #c2410c; }
 .g-scroll .main { width: 100%; margin-top: 16px; color: #fff; }
 .fine { font-size: 13px; color: var(--ink3) !important; margin-top: 14px; }
 
@@ -175,12 +175,14 @@ code u { text-decoration: none; white-space: nowrap; }
 .coach code { background: #ffffffb8; color: var(--ink); }
 .coach .more { margin-top: 9px; padding-top: 9px; border-top: 1px solid #1d1b2614; color: var(--ink); font-weight: 500; }
 
-.g-nav { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 9px 12px; border-top: 1px solid #eeecf3; font-size: 14px; font-weight: 600; }
-.g-nav a { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 5px 10px; border-radius: 9px; color: var(--ink2); }
-.g-nav a:hover { background: #f1f0f6; color: var(--ink); }
-.g-nav .next { justify-self: end; } .g-nav .off { visibility: hidden; }
-.g-nav span { font-size: 13px; font-weight: 500; color: var(--ink3); font-variant-numeric: tabular-nums; }
-.passed .g-nav .next { background: var(--green); color: #fff; animation: nudge .9s .5s 2; }
+/* 앞뒤 단계: 번호와 제목을 함께 적어 누르면 어디로 가는지 미리 알 수 있다 */
+.g-nav { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid #eeecf3; }
+.g-nav a { min-width: 0; padding: 7px 11px 8px; border: 1px solid var(--line); border-radius: 11px; line-height: 1.38; transition: border-color .15s, background .15s; }
+.g-nav a:hover { border-color: #bdb8cd; background: #faf9fc; }
+.g-nav small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.g-nav span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13.5px; font-weight: 600; }
+.g-nav .next { grid-column: 2; text-align: right; } .g-nav .next small { justify-content: flex-end; }
+.passed .g-nav .next { background: var(--green); border-color: var(--green); color: #fff; animation: nudge .9s .5s 2; } .passed .g-nav .next small { color: #cdeedd; }
 @keyframes nudge { 40% { transform: translateX(5px); } }
 
 .unfold { grid-area: guide; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0; border-radius: 13px; background: var(--card); box-shadow: var(--shadow); color: var(--ink2); font-size: 13px; font-weight: 600; }

@@ -8,8 +8,10 @@ const store = { done: {}, motion: true, gui: true, guide: true, last: '', ...sav
 const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
 
 const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
-const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.final ? '종합 미션' : s.solo ? '독립 실습' : '미션');
+const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
+/* 단계 번호: 7단원의 두 번째 단계는 7-2. 종합 미션처럼 번호가 없는 단원은 이름을 그대로 쓴다. */
+const noOf = ({ no }, s) => (/^\d/.test(no) ? `${Number(no)}-${s + 1}` : no);
 const snapOf = (w) => ({ fs: Shell.fs(w), cwd: Shell.cwd(w), host: Shell.sess(w).host, user: Shell.sess(w).user });
 const pathOf = (w) => w.tabs[w.tab].stack.map((s) => s.host); // 거쳐 온 서버들
 
@@ -251,21 +253,29 @@ class Lab {
       : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}<div class="g-cmd">${tokensHtml(step.demo)}</div><div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>`
       : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, `<div class="g-cmd">${tokensHtml(step.cmd)}</div>${parts('what')}`)}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
       : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}<div class="goals"></div><ol class="hints"></ol><div class="acts"><button class="main" data-do="check">정답 확인</button><button data-do="hint">${icon('bulb', 15)}<span></span></button></div>${step.solo ? '<p class="fine">보조 화면을 끄고 터미널 출력만으로 풀어 보세요. 필요하면 위에서 다시 켤 수 있어요.</p>' : ''}`;
-    const prev = s ? linkOf(id, u, s - 1) : u > 0 ? linkOf(id, u - 1, course.units[u - 1].steps.length - 1) : '';
+    const go = (to, cls, label) => `<a class="${cls}" href="${to.href}" title="${esc(to.title)}"><small>${label}</small><span>${esc(to.title)}</span></a>`;
+    const prev = this.near(-1);
+    const next = this.near(1);
     this.guide.innerHTML = `<div class="g-scroll">
-        <p class="g-kind ${step.demo ? 'c' : step.cmd ? 'g' : 'm'}">${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
+        <p class="g-kind ${step.demo ? 'c' : step.cmd ? 'g' : 'm'}">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
         <h1>${rich(step.title)}</h1>
         ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
         ${body}<div class="won" hidden></div>
       </div>
       <div class="coach none" aria-live="polite"></div>
-      ${u < 0 ? '' : `<nav class="g-nav"><a class="${prev ? '' : 'off'}" ${prev ? `href="${prev}"` : 'aria-hidden="true"'}>${icon('back', 14)}이전</a><span>${s + 1} / ${unit.steps.length}</span><a class="next" href="${this.nextLink()}">${this.isLast() ? '홈으로' : '다음'}${icon('forward', 14)}</a></nav>`}`;
+      ${u < 0 ? '' : `<nav class="g-nav" aria-label="앞뒤 단계">${prev ? go(prev, 'prev', `${icon('back', 13)}이전 ${prev.no}`) : ''}${go(next || { href: '#/', title: '다른 실습 고르기' }, 'next', `${next ? `다음 ${next.no}` : '홈으로'}${icon('forward', 13)}`)}</nav>`}`;
     this.hints = 0;
     this.drawKnown();
     if (step.goals) { this.drawGoals(step.solo ? null : Lesson.judge(step, this.world, [])); this.drawHints(); }
   }
-  isLast() { return this.s === this.unit.steps.length - 1 && this.u === this.course.units.length - 1; }
-  nextLink() { return this.isLast() ? '#/' : this.s < this.unit.steps.length - 1 ? linkOf(this.id, this.u, this.s + 1) : linkOf(this.id, this.u + 1, 0); }
+  /* 바로 앞(-1)이나 뒤(1)의 단계. 단원의 끝에서는 옆 단원으로 이어진다. */
+  near(d) {
+    const { units } = this.course;
+    let [u, s] = [this.u, this.s + d];
+    if (u >= 0 && !units[u].steps[s]) { u += d; s = d > 0 ? 0 : units[u]?.steps.length - 1; }
+    const step = units[u]?.steps[s];
+    return step && { href: linkOf(this.id, u, s), no: noOf(units[u], s), title: step.title };
+  }
 
   /* 실행 결과(목표)와 풀이 조건을 따로 보여준다. 정답 확인을 누른 뒤에는 목표와 다른 점도 적는다. */
   drawGoals(result) {
@@ -292,7 +302,7 @@ class Lab {
     const box = $('.won', this.guide);
     if (!step.goals) return; // 개념과 따라 하기는 해설 카드와 [다음] 버튼이면 충분하다
     const again = (step.compare || []).map(([t, body, note]) => `<div><b>${esc(t)}</b><pre>${esc(body)}</pre><em>${esc(note)}</em></div>`).join('');
-    box.innerHTML = `<h2>${icon('check', 15)}${step.final ? '과정을 모두 마쳤어요' : '해결했어요'}</h2>${step.after ? `<p>${rich(step.after)}</p>` : ''}${again ? `<div class="versus">${again}</div>` : ''}${step.answer ? `<button data-do="answer">풀이 예시 보기</button><div class="sol" hidden>${step.answer.map((a) => `<code>${esc(a)}</code>`).join('')}</div>` : ''}<a class="main" href="${this.nextLink()}">${this.isLast() ? '홈으로' : '다음 단계로'}${icon('forward', 14)}</a>`;
+    box.innerHTML = `<h2>${icon('check', 15)}${step.final ? '과정을 모두 마쳤어요' : '해결했어요'}</h2>${step.after ? `<p>${rich(step.after)}</p>` : ''}${again ? `<div class="versus">${again}</div>` : ''}${step.answer ? `<button data-do="answer">풀이 예시 보기</button><div class="sol" hidden>${step.answer.map((a) => `<code>${esc(a)}</code>`).join('')}</div>` : ''}`;
     box.hidden = false;
     requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
