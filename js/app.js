@@ -4,7 +4,7 @@
 
 /* 진행 기록과 화면 설정은 이 브라우저에만 저장한다. 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
 const saved = () => { try { return JSON.parse(localStorage.getItem('linux-cli-lab')) || {}; } catch { return {}; } };
-const store = { done: {}, motion: true, gui: true, guide: true, last: '', ...saved() };
+const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...saved() };
 const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
 
 const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
@@ -61,7 +61,16 @@ class Lab {
     this.guide = $('.guide', this.el);
     this.motion = new Motion({ show: (which) => this.show(which) });
     this.win = course.env === 'ubuntu' ? new WinExplorer() : null;
-    this.el.append(...[this.motion.el, this.win && this.win.el].filter(Boolean));
+    this.el.append(...[this.motion.el, this.win?.el, cutEl('g', '해설과 터미널'), cutEl('o', '터미널과 보조 화면'), this.win && cutEl('t', '터미널과 탐색기', true)].filter(Boolean));
+    this.size = store.size[course.env] ||= {};
+    this.resize(this.size);
+    const moved = (vars) => { this.resize(vars); cancelAnimationFrame(this.redraw); this.redraw = requestAnimationFrame(() => this.refit()); };
+    dividers(this.el, {
+      moved,
+      find: (key) => this.cut(key),
+      reset: (key) => moved({ [key]: '', ...{ o: { m: '' }, t: { b: '' } }[key] }),
+      done: (mouse) => { save(); if (mouse) this.term.focus(); },
+    });
     this.el.addEventListener('click', (e) => this.onClick(e));
     $('select', this.el).addEventListener('change', (e) => { location.hash = e.target.value < 0 ? `#/${id}/free` : linkOf(id, Number(e.target.value), 0); });
   }
@@ -82,6 +91,8 @@ class Lab {
       cancel: () => this.say(null),
     }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
     this.frame.attach(this.terms);
+    $('.c-side, .m-side', this.frame.el)?.after(cutEl('s', '파일 목록과 터미널'));
+    $('.c-edit', this.frame.el)?.after(cutEl('e', '편집기와 터미널', true));
     this.guide.after(this.frame.el);
     this.drawGuide();
     this.layout();
@@ -217,6 +228,28 @@ class Lab {
     this.term.focus();
   }
   refit() { this.motion.refit(); this.terms.forEach((t) => t.refit()); }
+
+  /* 구분선마다 양옆의 두 화면과 가장 작은 크기, 바뀐 크기를 적을 CSS 변수. 변수의 뜻은 css/app.css에 있다. */
+  cut(key) {
+    const os = this.frame.el;
+    const side = [this.motion.el, this.win?.el].find((x) => x?.offsetWidth); // 터미널 오른쪽에 보이는 화면
+    const share = (n, all) => `${(n / all) * 100}%`;
+    const inOs = (a, b, min, put) => ({ pair: [$(a, os), $(b, os)], min, put });
+    return {
+      g: () => ({ pair: [this.guide, os], min: [240, 300], put: (a, b) => ({ g: share(a, this.el.clientWidth - 28), ...(side && { o: `${b}fr`, m: `${side.offsetWidth}fr` }) }) }),
+      o: () => ({ pair: [os, side], min: [300, 280], put: (a, b) => ({ o: `${a}fr`, m: `${b}fr` }) }),
+      t: () => ({ pair: [os, this.win.el], min: [150, 150], put: (a, b) => ({ t: `${a}fr`, b: `${b}fr` }) }),
+      s: () => inOs('.c-side, .m-side', '.c-main, .m-main', [110, 260], (a) => ({ s: share(a, $('.c-body, .m-body', os).clientWidth) })),
+      e: () => inOs('.c-edit', '.c-panel', [70, 120], (a) => ({ e: share(a, $('.c-main', os).clientHeight) })),
+    }[key]();
+  }
+  /* 크기 변수를 바꾼다. 빈 값은 처음 크기로 돌아가라는 뜻이다. */
+  resize(vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      this.el.style.setProperty('--' + k, v);
+      v ? this.size[k] = v : delete this.size[k];
+    }
+  }
   buttons() {
     const b = $('[data-do=undo]', this.el);
     b.disabled = !this.past.length;

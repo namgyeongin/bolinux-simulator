@@ -50,10 +50,11 @@ code u { text-decoration: none; white-space: nowrap; }
 
 /* ── 실습 화면 배치 ── */
 
+/* 크기 변수: --g 해설, --o 터미널과 --m 그 옆 화면의 폭, --t 터미널과 --b 탐색기의 높이, --s 창 안의 파일 목록, --e 편집기. 구분선을 끌면 바뀐다. */
 .lab {
-  --g: 344px; --o: 1fr; --m: 1.05fr;
+  --g: 344px; --o: 1fr; --m: 1.05fr; --t: 1.2fr; --b: 1fr;
   height: 100dvh; min-height: 560px; display: grid; gap: 12px; padding: 0 14px 14px;
-  grid-template: 'bar bar bar' auto 'guide os motion' minmax(0, 1.2fr) 'guide win motion' minmax(0, 1fr) / var(--g) minmax(0, var(--o)) minmax(0, var(--m));
+  grid-template: 'bar bar bar' auto 'guide os motion' minmax(0, var(--t)) 'guide win motion' minmax(0, var(--b)) / var(--g) minmax(0, var(--o)) minmax(0, var(--m));
 }
 .lab:is(.vscode, .moba) { --g: 324px; --o: 1.6fr; --m: 1fr; }
 .bar { grid-area: bar; } .guide { grid-area: guide; } .os { grid-area: os; } .motion { grid-area: motion; } .win { grid-area: win; }
@@ -61,11 +62,25 @@ code u { text-decoration: none; white-space: nowrap; }
 /* 탐색기가 필요 없는 동작이거나 껐을 때: 터미널이 그 자리를 쓴다 */
 .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]) { grid-template: 'bar bar bar' auto 'guide os motion' minmax(0, 1fr) / var(--g) minmax(0, var(--o)) minmax(0, var(--m)); }
 .lab:is([data-gui=off], [data-fit=no]) .win { display: none; }
-.lab[data-motion=off] { grid-template: 'bar bar bar' auto 'guide os win' minmax(0, 1fr) / var(--g) minmax(0, 1fr) minmax(0, 1fr); }
+.lab[data-motion=off] { grid-template: 'bar bar bar' auto 'guide os win' minmax(0, 1fr) / var(--g) minmax(0, var(--o)) minmax(0, var(--m)); }
 .lab[data-motion=off] .motion { display: none; }
 .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) { grid-template: 'bar bar' auto 'guide os' minmax(0, 1fr) / var(--g) minmax(0, 1fr); }
-.lab[data-guide=off] { --g: 40px; }
+.lab[data-guide=off] { --g: 40px !important; }
 .lab[data-guide=off] .guide, .lab[data-guide=on] .unfold { display: none; }
+
+/* 화면 사이의 구분선: 평소에는 손잡이만 보이고, 마우스를 올리거나 끌면 막대 전체가 드러난다 */
+.cut { --grip: #bfbacf; --rail: #2c2838; position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
+.cut::before, .cut::after { content: ''; position: absolute; inset: 0; margin: auto; border-radius: 9px; transition: .15s; }
+.cut::before { width: 8px; background: var(--rail); opacity: 0; } .cut::after { width: 4px; height: 40px; background: var(--grip); }
+.cut[aria-orientation=horizontal] { cursor: row-resize; } .cut[aria-orientation=horizontal]::before { width: auto; height: 8px; } .cut[aria-orientation=horizontal]::after { width: 40px; height: 4px; }
+.cut:is(:hover, :active, :focus-visible) { outline: 0; } .cut:is(:hover, :active, :focus-visible)::before { opacity: 1; } .cut:is(:hover, :active, :focus-visible)::after { background: #fff; }
+.cut-g { grid-area: guide; justify-self: end; width: 12px; margin-right: -12px; }
+.cut-o { grid-area: motion; justify-self: start; width: 12px; margin-left: -12px; } .lab[data-motion=off] .cut-o { grid-area: win; }
+.cut-t { grid-area: win; align-self: start; height: 12px; margin-top: -12px; }
+.cut-s { flex: none; width: 10px; margin: 0 -5px; } .cut-e { flex: none; height: 10px; margin: -5px 0; }
+.os .cut::before { border-radius: 0; } .os .cut-s::before { width: 4px; } .os .cut-e::before { height: 4px; }
+.os.code .cut { --grip: #606060; --rail: #0078d4; } .os.moba .cut { --grip: #a5a5a5; --rail: #3c7fc0; }
+.lab[data-guide=off] .cut-g, .lab[data-gui=off] .os .cut, .lab:is([data-motion=off], [data-gui=off], [data-fit=no]) .cut-t, .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) .cut-o { display: none; }
 
 /* ── 위쪽 막대 ── */
 
@@ -264,6 +279,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .where span { display: none; }
 }
 @media (max-width: 1120px) {
+  .lab { --g: 304px !important; } .lab > .cut { display: none; }
   .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
     height: auto; grid-template: 'bar bar' auto 'guide os' 460px 'guide motion' auto 'guide win' auto / var(--g) minmax(0, 1fr);
   }
@@ -283,6 +299,6 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .lab .guide { position: static; height: auto; max-height: none; }
   .unfold { flex-direction: row; justify-content: center; padding: 8px; } .unfold span { writing-mode: horizontal-tb; }
   .cta { align-items: flex-start; }
-  .lab :is(.c-act, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .lab .m-tabs button { padding: 0 6px; }
+  .lab :is(.c-act, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .lab .m-tabs button { padding: 0 6px; } .cut { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
