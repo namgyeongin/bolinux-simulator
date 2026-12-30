@@ -194,7 +194,7 @@ class Lab {
     return { hosts: hosts.slice(own), path: pathOf(world).slice(own), pc: env === 'ubuntu' ? '' : own ? hosts[0] : '내 PC' };
   }
   /* 명령을 실행하지 않을 때의 모습: 지금 어디에 있는지 보여준다. */
-  rest(say = '명령을 입력하면 여기서 움직임으로 보여줘요. 폴더나 파일을 **누르면** 쓸 수 있는 명령을 알려 줘요.') {
+  rest(say = this.u > 0 ? '' : '명령을 입력하면 여기서 움직임으로 보여줘요. 폴더나 파일을 **누르면** 쓸 수 있는 명령을 알려 줘요.') {
     const now = snapOf(this.world);
     this.shot = { a: now, b: now, acts: [], name: '' };
     this.motion.load({ scenes: [(m, box) => treeScene(m, box, { a: now, b: now, target: this.step.target, title: `지금은 ${ticks(now.cwd)}에 있어요. ${say}` })] }, true);
@@ -220,17 +220,32 @@ class Lab {
     this.term.focus();
   }
 
+  /* 잘못 눌렀을 때를 위해, 돌아가기 전의 모습을 되돌리기로 한 번에 되살릴 수 있게 남겨 둔다. */
+  reset() {
+    const { world, log, past, known } = this;
+    const hists = this.terms.map((t) => t.hist);
+    this.el.classList.remove('passed');
+    this.begin();
+    if (!log.length) return;
+    this.past = [{ world, log, past, known, hists }];
+    this.term.note('처음 상태로 돌아왔어요. 하던 것을 되살리려면 **되돌리기**를 누르세요.');
+    this.buttons();
+  }
+
   undo() {
     const last = this.past.pop();
     if (!last) return;
     this.world = last.world;
-    this.log.length = last.count;
     this.known = last.known;
+    if (last.log) { // 처음 상태로를 누르기 전으로
+      Object.assign(this, { log: last.log, past: last.past });
+      this.terms.forEach((t, i) => { t.hist = last.hists[i]; });
+    } else this.log.length = last.count;
     this.term.closePager();
-    this.term.note(`${ticks(last.line)} 실행 전으로 되돌렸어요. 실제 터미널에는 없는 기능이에요.`);
+    this.term.note(`${last.log ? '**처음 상태로**를 누르기' : `${ticks(last.line)} 실행`} 전으로 되돌렸어요. 실제 터미널에는 없는 기능이에요.`);
     this.term.ready();
     this.say(null);
-    this.rest('마지막 명령을 실행하기 전 상태로 돌아왔어요.');
+    this.rest(last.log ? '하던 작업을 되살렸어요.' : '마지막 명령을 실행하기 전 상태로 돌아왔어요.');
     this.drawKnown();
     this.check();
     this.term.focus();
@@ -319,8 +334,9 @@ class Lab {
   }
   buttons() {
     const b = $('[data-do=undo]', this.el);
-    b.disabled = !this.past.length;
-    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
+    const last = this.past.at(-1);
+    b.disabled = !last;
+    b.title = last ? `‘${last.log ? '처음 상태로’를 누르기' : `${last.line}’ 실행`} 전으로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
   }
 
   onClick(e) {
@@ -329,7 +345,7 @@ class Lab {
     if (b.dataset.view) return this.toggle(b.dataset.view);
     ({
       undo: () => this.undo(),
-      reset: () => { this.el.classList.remove('passed'); this.begin(); },
+      reset: () => this.reset(),
       demo: () => { this.term.focus(); this.term.demo(this.step.demo); },
       fill: () => this.term.fill(b.textContent + (b.closest('.cmds') ? ' ' : '')), // 옵션 뒤에는 대상을 이어서 적는다
       says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
@@ -356,6 +372,7 @@ class Lab {
     const box = $('.coach', this.desk);
     box.className = `coach ${c ? c.tone : ''}`;
     box.innerHTML = `${c ? '<i></i>' : ''}${art('penguin', 38, 41)}<div>${c ? `<h2>${icon({ ok: 'check', info: 'bulb', bad: 'search' }[c.tone], 16)}<span>${rich(c.title)}</span></h2><p>${rich(c.text)}</p>`
+      : this.u > 0 ? '<p>명령을 입력하면 여기에 해설이 나와요.</p>'
       : '<p>명령을 입력하면 무슨 일이 일어났는지 여기서 알려 드려요. 터미널의 글자가 궁금할 때는 <b>마우스로 긁어 보세요.</b> 무슨 뜻인지 알려 드려요.</p>'}</div>`;
   }
 
@@ -532,7 +549,7 @@ class Home {
           <h1>까만 화면 앞에서<br>멈칫했던 당신에게</h1>
           <p>이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요.<br>한 줄씩 같이 극복해봐요.</p>
           <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
-          <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '이어서 하기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
+          <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '마지막 실습으로 돌아가기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
         </div>
         <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
@@ -542,7 +559,7 @@ class Home {
         <h2 class="sec">어떤 실습을 할까요?</h2>
         <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
         <ol class="road">${road}</ol>
-        <section class="play"><div><h3>자유 실습</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
+        <section class="play"><div><h3>환경을 골라 자유 실습하기</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
         <div class="cards">${cards}</div>
         <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>

@@ -396,6 +396,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .c-text { padding: 22px 22px 20px; } .c-text h2 { font-size: 21px; } .cta a { flex: 1 0 auto; justify-content: center; } .ways { grid-template-columns: 1fr; gap: 12px; } .ways .todo { height: 92px; }
   .road { grid-auto-flow: row; gap: 6px; } .road li + li::before { left: 31px; right: auto; top: -14px; height: 20px; border: 0; border-left: 3px dotted #bdb7cc; }
   .road button { grid-template-columns: auto 1fr; justify-items: start; gap: 0 16px; padding: 6px; text-align: left; } .road i { grid-row: span 2; margin: 3px; } .road b { align-self: end; } .play { padding: 24px 20px; } .play ul { grid-template-columns: 1fr; }
-  .lab :is(.c-act, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .cut { display: none; }
+  /* 눌러도 반응하지 않는 꾸밈은 빼고 그 자리를 글과 목록에 준다 */
+  .lab :is(.u-top, .u-btn, .u-rnd, .k-top, .w-ctl, .w-plus, .w-find, .c-menu, .c-ctl, .c-act, .m-ctl, .m-menu, .m-tools, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .cut { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
