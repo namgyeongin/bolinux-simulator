@@ -61,8 +61,8 @@ function notFound(name) {
   return ['그런 이름의 명령이 없어요', `맨 앞에는 명령어가 와야 해요. 셸이 \`${name}\`라는 명령을 찾지 못했어요. \`help\`를 입력하면 쓸 수 있는 명령을 볼 수 있어요.`];
 }
 
-/* 경로를 찾다가 멈춘 이유를 설명한다. */
-function lostPath(w, snap) {
+/* 경로를 찾다가 멈춘 이유를 설명한다. w는 실패를 일으킨 경로 찾기 기록이다. */
+function lostPath(w, snap, t) {
   const { fs, cwd } = snap;
   const here = fs.at(w.stop);
   if (w.err === 'ENOTDIR') return ['폴더가 아니라 파일이에요', `${josa(w.stop, '은', '는')} 파일이라서 그 안으로 더 들어갈 수 없어요.`];
@@ -75,8 +75,12 @@ function lostPath(w, snap) {
   if (w.abs && exists(`${cwd}/${w.path}`)) return ['맨 앞의 / 때문에 다른 곳을 찾았어요', `\`/\`로 시작하면 맨 위에서부터 찾아요. 맨 위에는 ${josa(w.miss, '이', '가')} 없어요. 현재 폴더 안에서 찾으려면 어떻게 적어야 할까요?`];
   if (!w.abs && !w.path.startsWith('.') && exists('/' + w.path)) return ['현재 폴더에는 없어요', `맨 앞에 \`/\`가 없어서 현재 폴더 \`${cwd}\` 안에서 찾았어요. 찾는 것이 맨 위에 있다면 경로를 어디서 시작해야 할까요?`];
   if (['new', 'to', 'write'].includes(w.role) && w.dir === null) return ['중간에 있어야 할 폴더가 없어요', `\`${w.stop}\` 안에 \`${w.miss}\` 폴더가 아직 없어서 그 아래에 만들 수 없어요. 폴더를 먼저 만들어 주세요.`];
+  // 복사하거나 옮길 때 도착할 이름은 아직 없는 것이 정상이다. 없는 이름이 둘이면 어느 쪽이 문제인지 헷갈리지 않게 알려 준다
+  const to = w.role === 'from' && t.walks.find((x) => x.role === 'to' && x.err === 'ENOENT' && x.dir !== null);
+  const fine = to ? ` ${josa(to.path, '은', '는')} 새로 생길 이름이라 미리 없어도 괜찮아요.` : '';
   const near = closest(w.miss, names);
-  if (near) return ['비슷한 이름이 있어요', `${josa(w.miss, '은', '는')} 없어요. 혹시 ${josa(near, '을', '를')} 찾고 있나요?`];
+  if (near) return ['비슷한 이름이 있어요', `${josa(w.miss, '은', '는')} 없어요. 혹시 ${josa(near, '을', '를')} 찾고 있나요?${fine}`];
+  if (w.role === 'from') return [`${t.name === 'mv' ? '옮길' : '복사할'} 원본을 찾지 못했어요`, `\`${w.stop}\` 안에 ${josa(w.miss, '이', '가')} 없어요. \`ls\`로 원본의 이름을 확인해 보세요.${fine}`];
   return ['그런 이름이 없어요', `\`${w.stop}\` 안에서 ${josa(w.miss, '을', '를')} 찾지 못했어요. \`ls\`로 어떤 이름이 있는지 먼저 확인해 보세요.`];
 }
 
@@ -90,8 +94,13 @@ function denied(d) {
   return [`${BIT[d.bit]} 권한이 없어요`, `\`${d.path}\` ${what}의 소유자는 \`${d.own}\`, 그룹은 \`${d.grp}\`예요. \`${d.who.name}\` 계정은 ‘${ROLE[d.role]}’에 해당하는데, 그 칸에 ${BIT[d.bit]} 권한이 없어요. ${why}`];
 }
 
-/* 오류 문장에서 원인을 골라 설명한다. 위에 있는 것부터 확인한다. */
+/* 경로나 권한 때문이 아닌 오류는 문장에서 원인을 골라 설명한다. 위에 있는 것부터 확인한다. */
 const WHY = [
+  [/^rmdir: .*Not a directory/, '폴더가 아니라 파일이에요', '`rmdir`은 빈 폴더만 지워요. 파일을 지울 때는 `rm`을 써요.'],
+  [/cd: .*Not a directory/, '폴더가 아니라 파일이에요', '`cd`는 폴더로만 이동할 수 있어요. 파일의 내용을 보려면 `cat`을 쓰세요.'],
+  [/cannot overwrite non-directory/, '도착할 곳에 같은 이름의 파일이 있어요', '폴더로 파일을 덮어쓸 수는 없어요. 다른 이름을 적거나, 이미 있는 폴더를 도착할 곳으로 정해 주세요.'],
+  [/cannot overwrite directory/, '도착할 곳에 같은 이름의 폴더가 있어요', '파일로 폴더를 덮어쓸 수는 없어요. 다른 이름을 적거나, 그 폴더의 이름을 먼저 바꿔 주세요.'],
+  [/^(-?bash|zsh): .*[Ii]s a directory/, '파일이 아니라 폴더예요', '폴더에는 글을 저장하거나 폴더를 실행할 수 없어요. 파일 이름을 적었는지 확인해 보세요.'],
   [/-r not specified/, '폴더는 그냥 복사할 수 없어요', '폴더 안의 내용까지 통째로 복사하려면 `-r` 옵션이 필요해요.'],
   [/rm: .*Is a directory/, '폴더라서 지우지 않았어요', '`rm`은 기본적으로 파일만 지워요. 폴더를 안의 내용까지 지우려면 `-r`이 필요해요. 되돌릴 수 없으니 `ls`로 안을 먼저 확인하세요.'],
   [/Is a directory|is a directory/, '파일이 아니라 폴더예요', '이 명령은 파일의 내용을 다뤄요. 폴더 안에 무엇이 있는지 보려면 `ls`를 쓰세요.'],
@@ -216,6 +225,21 @@ function success(t, pipe) {
   }
 }
 
+/* 실패한 까닭. 경로와 권한 문제는 명령이 실패한 순간에 적어 둔 원인(t.why)을 그대로 설명한다. */
+function failure(t, pipe) {
+  if (t.unknown) return notFound(t.name);
+  const { walk, act, text = t.err } = t.why || {};
+  if (act?.k === 'deny') return denied(act);
+  if (act) return t.name === 'chown'
+    ? ['소유자는 관리자만 바꿀 수 있어요', '파일을 남에게 떠넘기는 일을 막기 위해서예요. 앞에 `sudo`를 붙이면 관리자 권한으로 실행해요.']
+    : ['내 파일이 아니에요', '권한은 파일의 소유자나 관리자만 바꿀 수 있어요. `ls -l`로 소유자를 확인해 보세요.'];
+  if (walk) return lostPath(walk, pipe.a, t);
+  return WHY.find(([re]) => re.test(text))?.slice(1) || ['오류가 났어요', '터미널에 나온 문장에서 마지막 부분이 원인이에요. 천천히 읽어 보세요.'];
+}
+/* 오류 글이 화면에 나오지 않았다면 어디로 갔는지 */
+const errWent = ({ errTo }) => (errTo === 'pipe' ? ' 오류 글은 `2>&1` 때문에 화면 대신 다음 명령으로 넘어갔어요.'
+  : errTo?.[0] !== '/' ? '' : errTo === '/dev/null' ? ' 오류 글은 `/dev/null`로 보내서 화면에 나오지 않았어요.' : ` 오류 글은 화면 대신 ${josa(nameOf(errTo), '으로', '로')} 들어갔어요.`);
+
 function coach(res) {
   const say = (tone, [title, text]) => ({ tone, title, text });
   if (res.need === 'more') return say('info', ['아직 문장이 끝나지 않았어요', '따옴표가 닫히지 않았거나 `|` 뒤가 비어 있어서 셸이 다음 줄을 기다려요. 이어서 입력하거나 Ctrl+C로 취소하세요.']);
@@ -227,19 +251,11 @@ function coach(res) {
   const pipe = res.pipes.at(-1);
   if (!pipe) return null;
   const t = pipe.find((x) => x.code && x.err) || pipe.at(-1);
-  const deny = t.acts.find((a) => a.k === 'deny');
   const mac = Shell.host(res.was).os === 'mac' && macCoach(t);
   if (mac) return say(mac[0], mac.slice(1));
   if (t.code && t.err) {
-    if (t.code === 127 && !t.name.includes('/')) return say('bad', notFound(t.name));
-    if (deny) return say('bad', denied(deny));
-    if (t.acts.some((a) => a.k === 'notowner')) return say('bad', t.name === 'chown'
-      ? ['소유자는 관리자만 바꿀 수 있어요', '파일을 남에게 떠넘기는 일을 막기 위해서예요. 앞에 `sudo`를 붙이면 관리자 권한으로 실행해요.']
-      : ['내 파일이 아니에요', '권한은 파일의 소유자나 관리자만 바꿀 수 있어요. `ls -l`로 소유자를 확인해 보세요.']);
-    const lost = t.walks.find((w) => w.err);
-    if (lost) return say('bad', lostPath(lost, pipe.a));
-    const known = WHY.find(([re]) => re.test(t.err));
-    return say('bad', known ? known.slice(1) : ['오류가 났어요', '터미널에 나온 문장에서 마지막 부분이 원인이에요. 천천히 읽어 보세요.']);
+    const [title, text] = failure(t, pipe);
+    return say('bad', [title, text.trimEnd() + errWent(t)]);
   }
   if (t.name === 'grep' && t.code === 1) {
     const { lines, how } = t.acts.find((a) => a.k === 'lines') || { lines: [] };

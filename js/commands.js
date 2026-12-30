@@ -74,7 +74,7 @@ function read(c, files, say = (p, why) => `${c.t.name}: ${p}: ${why}`) {
     const w = c.walk(p, 'read');
     const n = w.ino && c.fs.get(w.ino);
     const err = w.err || (n.dir ? 'EISDIR' : c.may(n, 4) ? null : 'EACCES');
-    if (err) { c.err(say(p, ERR[err], err === 'EISDIR') + '\n'); bad = 1; continue; }
+    if (err) { bad = c.fail(say(p, ERR[err], err === 'EISDIR'), 1, w); continue; }
     got.push({ name: p, text: n.text, path: c.path(n.ino), size: c.fs.size(n) });
   }
   return { got, bad };
@@ -174,7 +174,7 @@ function transfer(c, args, mv) {
   const tw = c.walk(target, 'to');
   const into = tw.ino && c.fs.get(tw.ino).dir;
   if (rest.length > 1 && !into) return c.fail(`${cmd}: target '${target}' is not a directory`);
-  if (tw.err === 'ENOTDIR') return c.fail(`${cmd}: failed to access '${target}': ${ERR.ENOTDIR}`);
+  if (tw.err === 'ENOTDIR') return c.fail(`${cmd}: failed to access '${target}': ${ERR.ENOTDIR}`, 1, tw);
 
   const deep = o.r || o.R || o.a;
   const sources = rest.flatMap((p) => { // 맥의 cp는 폴더 이름이 /로 끝나면 폴더가 아니라 그 안의 것을 복사한다
@@ -187,8 +187,8 @@ function transfer(c, args, mv) {
   for (const p of sources) {
     const w = c.walk(p, 'from');
     const show = into ? `${target.replace(/\/+$/, '')}/${w.name || nameOf(p)}` : target;
-    const no = (text, why) => { code = c.fail(`${cmd}: ${c.mac && mv ? `cannot move '${p}' to '${show}': ${why}` : text}`); }; // 맥의 mv는 어떤 까닭이든 같은 모양으로 알린다
-    if (w.err) { no(`cannot stat '${p}': ${ERR[w.err]}`, ERR[w.err]); continue; }
+    const no = (text, why, at) => { code = c.fail(`${cmd}: ${c.mac && mv ? `cannot move '${p}' to '${show}': ${why}` : text}`, 1, at); }; // 맥의 mv는 어떤 까닭이든 같은 모양으로 알린다
+    if (w.err) { no(`cannot stat '${p}': ${ERR[w.err]}`, ERR[w.err], w); continue; }
     const n = c.fs.get(w.ino);
     const dst = into ? { dir: tw.ino, name: w.name, ino: c.fs.kid(c.fs.get(tw.ino), w.name) } : tw;
     const old = dst.ino && c.fs.get(dst.ino);
@@ -211,13 +211,13 @@ function transfer(c, args, mv) {
     const from = c.path(n.ino);
     if (mv) {
       const why = missing || (stuck(c, n) ? 'EPERM' : c.mayEdit(c.fs.get(n.up)) && c.mayEdit(c.fs.get(dst.dir)) ? null : 'EACCES');
-      if (why) { no(`cannot move '${p}' to '${show}': ${ERR[why]}`, ERR[why]); continue; }
+      if (why) { no(`cannot move '${p}' to '${show}': ${ERR[why]}`, ERR[why], missing === 'ENOENT' && tw); continue; }
       if (old) c.fs.unlink(old.ino);
       c.fs.unlink(n.ino);
       c.fs.link(n.ino, dst.dir, dst.name);
       if (o.v) did(c, `renamed '${p}' -> '${show}'`);
     } else {
-      if (missing) { no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${show}': ${ERR[missing]}`); continue; }
+      if (missing) { no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${show}': ${ERR[missing]}`, ERR[missing], missing === 'ENOENT' && tw); continue; }
       if (!copyNode(c, o, n, dst, p, show, no)) continue;
     }
     c.act(mv ? 'move' : 'copy', { from, to: c.path(c.fs.kid(c.fs.get(dst.dir), dst.name)), over: !!old && old !== n, dir: n.dir });
@@ -327,7 +327,7 @@ function eachTarget(c, o, paths, change) {
   };
   for (const p of paths) {
     const w = c.walk(p, 'target');
-    if (w.err) code = c.fail(`${c.t.name}: cannot access '${p}': ${ERR[w.err]}`);
+    if (w.err) code = c.fail(`${c.t.name}: cannot access '${p}': ${ERR[w.err]}`, 1, w);
     else visit(c.fs.get(w.ino), p);
   }
   return code;
@@ -361,7 +361,7 @@ const CMDS = {
   cd: {
     ko: '이동', gist: '현재 위치를 다른 폴더로 옮겨요. 파일은 바뀌지 않아요.', label: () => '이동할 곳',
     run(args, c) {
-      const no = (why, code) => c.fail(`${c.r.bash}: cd: ${why}`, code);
+      const no = (why, code, at) => c.fail(`${c.r.bash}: cd: ${why}`, code, at);
       const { rest } = options(c, args, (k) => new Usage(`${c.r.bash}: cd: -${k}: invalid option\ncd: usage: cd [-L|[-P [-e]] [-@]] [dir]`));
       if (rest.length > 1) return no('too many arguments');
       const home = Shell.home(c.host, c.s.user);
@@ -371,9 +371,8 @@ const CMDS = {
         p = c.path(c.s.old || c.s.cwd);
         c.out((c.mac ? tilde(p, home) : p) + '\n');
       }
-      if (!p) return 0;
-      const w = c.walk(p, 'go');
-      if (w.err) return no(`${p}: ${ERR[w.err]}`);
+      const w = c.walk(p || '.', 'go'); // cd ""는 제자리에 머문다
+      if (w.err) return no(`${p}: ${ERR[w.err]}`, 1, w);
       const n = c.fs.get(w.ino);
       if (!n.dir) return no(`${p}: ${ERR.ENOTDIR}`);
       if (!c.may(n, 1)) return no(`${p}: ${ERR.EACCES}`);
@@ -392,7 +391,7 @@ const CMDS = {
       let code = 0;
       for (const p of rest.length ? rest : ['.']) {
         const w = c.walk(p, 'look');
-        if (w.err) { code = c.fail(`ls: cannot ${rest.length ? 'access' : 'open directory'} '${p}': ${ERR[w.err]}`, 2); continue; }
+        if (w.err) { code = c.fail(`ls: cannot ${rest.length ? 'access' : 'open directory'} '${p}': ${ERR[w.err]}`, 2, w); continue; }
         const n = c.fs.get(w.ino);
         (n.dir && !o.d ? dirs : files).push({ n, show: p });
       }
@@ -430,7 +429,7 @@ const CMDS = {
       if (mode === null) return c.fail(`mkdir: invalid mode ‘${o.m}’`);
       let code = 0;
       for (const p of rest) {
-        const no = (why, at = p) => { code = c.fail(`mkdir: cannot create directory ‘${at}’: ${ERR[why]}`); };
+        const no = (why, show = p, at) => { code = c.fail(`mkdir: cannot create directory ‘${show}’: ${ERR[why]}`, 1, at); };
         const make = (w, show, last) => {
           if (!c.mayEdit(c.fs.get(w.dir))) { no('EACCES', show); return false; }
           c.act('new', { path: c.path(c.create(w, { dir: true, kids: new Map(), ...(last && o.m && { mode }) })), dir: true });
@@ -440,7 +439,7 @@ const CMDS = {
         if (!o.p) {
           const w = c.walk(p, 'new');
           if (w.ino) no('EEXIST');
-          else if (w.err !== 'ENOENT' || w.dir === null) no(w.err);
+          else if (w.err !== 'ENOENT' || w.dir === null) no(w.err, p, w);
           else make(w, p, true);
           continue;
         }
@@ -469,7 +468,7 @@ const CMDS = {
         if (!n && o.c && w.err === 'ENOENT') continue;
         const err = n ? (c.may(n, 2) ? null : 'EACCES')
           : w.err !== 'ENOENT' || w.dir === null || p.endsWith('/') ? w.err : c.mayEdit(c.fs.get(w.dir)) ? null : 'EACCES';
-        if (err) { code = c.fail(`touch: cannot touch '${p}': ${ERR[err]}`); continue; }
+        if (err) { code = c.fail(`touch: cannot touch '${p}': ${ERR[err]}`, 1, w); continue; }
         if (n) c.fs.set(n.ino, { mtime: Date.now() });
         c.act(n ? 'touch' : 'new', { path: c.path(n ? n.ino : c.create(w, { text: '' })) });
       }
@@ -512,7 +511,7 @@ const CMDS = {
       for (const p of rest) {
         if (/(^|\/)\.{1,2}\/*$/.test(p)) { code = c.fail(`rm: refusing to remove '.' or '..' directory: skipping '${p}'`); continue; }
         const w = c.walk(p, 'gone');
-        if (w.err) { if (!(o.f && w.err === 'ENOENT')) code = c.fail(`rm: cannot remove '${p}': ${ERR[w.err]}`); continue; }
+        if (w.err) { if (!(o.f && w.err === 'ENOENT')) code = c.fail(`rm: cannot remove '${p}': ${ERR[w.err]}`, 1, w); continue; }
         if (w.ino === ROOT) { code = c.fail("rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe"); continue; }
         const n = c.fs.get(w.ino);
         if (n.dir && !(o.r || o.R) && (!o.d || n.kids.size)) { code = c.fail(`rm: cannot remove '${p}': ${o.d ? ERR.ENOTEMPTY : ERR.EISDIR}`); continue; }
@@ -534,7 +533,7 @@ const CMDS = {
         const n = w.ino && c.fs.get(w.ino);
         const err = w.err || (!n.dir ? 'ENOTDIR' : n.kids.size ? 'ENOTEMPTY' : c.mayEdit(c.fs.get(n.up)) ? null : 'EACCES');
         if (o.v) did(c, `rmdir: removing directory, '${p}'`);
-        if (err) { code = c.fail(`rmdir: failed to remove ${up ? 'directory ' : ''}'${p}': ${ERR[err]}`); return; }
+        if (err) { code = c.fail(`rmdir: failed to remove ${up ? 'directory ' : ''}'${p}': ${ERR[err]}`, 1, w); return; }
         c.act('del', { path: c.path(n.ino), dir: true });
         c.fs.unlink(n.ino);
         const above = p.replace(/\/*[^/]+\/*$/, '');
@@ -675,7 +674,7 @@ const CMDS = {
       };
       for (const p of starts) {
         const w = c.walk(p, 'look');
-        if (w.err) code = c.fail(`find: ‘${p}’: ${ERR[w.err]}`);
+        if (w.err) code = c.fail(`find: ‘${p}’: ${ERR[w.err]}`, 1, w);
         else visit(c.fs.get(w.ino), p, p.split('/').filter(Boolean).at(-1) || '/', 0);
       }
       c.act('find', { hits, seen, name: args[args.findIndex((a) => /^-i?name$/.test(a)) + 1] });
@@ -704,13 +703,13 @@ const CMDS = {
       let files = [];
       if (deep) {
         const visit = (n, show) => {
-          if (!c.may(n, 4)) { bad = 1; c.err(`grep: ${show}: ${ERR.EACCES}\n`); return; }
+          if (!c.may(n, 4)) { bad = c.fail(`grep: ${show}: ${ERR.EACCES}`); return; }
           if (!n.dir) files.push({ name: show, text: n.text, path: c.path(n.ino) });
           else c.fs.list(n).forEach((k) => visit(k, (show && !show.endsWith('/') ? show + '/' : show) + k.name));
         };
         for (const p of paths.length ? paths : ['.']) {
           const w = c.walk(p, 'look');
-          if (w.err) { bad = 1; c.err(`grep: ${p}: ${ERR[w.err]}\n`); } else visit(c.fs.get(w.ino), paths.length ? p : '');
+          if (w.err) bad = c.fail(`grep: ${p}: ${ERR[w.err]}`, 1, w); else visit(c.fs.get(w.ino), paths.length ? p : '');
         }
       } else ({ got: files, bad } = read(c, paths));
 
@@ -807,7 +806,7 @@ const CMDS = {
       if (/[st]/.test(spec) && /^[ugoa]*[-+=]/.test(spec)) throw new Sim('특수 권한(s, t)은 이 실습에서 지원하지 않아요.');
       if (newMode(spec, { mode: 0 }) === null) throw usage(c, `invalid mode: ‘${spec}’`);
       return eachTarget(c, o, paths, (n, show) => {
-        if (!['root', n.own].includes(c.who.name)) { c.err(`chmod: changing permissions of '${show}': ${ERR.EPERM}\n`); c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who }); return false; }
+        if (!['root', n.own].includes(c.who.name)) { c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who }); c.fail(`chmod: changing permissions of '${show}': ${ERR.EPERM}`); return false; }
         const mode = newMode(spec, n, c.umask);
         const both = (m) => `${m.toString(8).padStart(4, '0')} (${modeText({ ...n, mode: m }).slice(1)})`;
         if (o.v || (o.c && mode !== n.mode)) c.out(c.mac ? (mode === n.mode ? '' : show + '\n') : `mode of '${show}' ${mode === n.mode ? `retained as ${both(mode)}` : `changed from ${both(n.mode)} to ${both(mode)}`}\n`);
@@ -832,7 +831,7 @@ const CMDS = {
       return eachTarget(c, o, paths, (n, show) => {
         const next = { own: user || n.own, grp: group || (group === '' ? user : n.grp) };
         const ok = c.who.name === 'root' || (next.own === n.own && n.own === c.who.name && c.who.groups.includes(next.grp));
-        if (!ok) { c.err(`chown: changing ownership of '${show}': ${ERR.EPERM}\n`); c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who, root: true }); return false; }
+        if (!ok) { c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who, root: true }); c.fail(`chown: changing ownership of '${show}': ${ERR.EPERM}`); return false; }
         const name = (x) => [user && x.own, group !== undefined && x.grp].filter(Boolean).join(':');
         const same = next.own === n.own && next.grp === n.grp;
         if (o.v || (o.c && !same)) c.out(c.mac ? (same ? '' : show + '\n') : `${same ? '' : 'changed '}${user ? 'ownership' : 'group'} of '${show}' ${same ? `retained as ${name(n)}` : `from ${name(n)} to ${name(next)}`}\n`);
@@ -959,7 +958,7 @@ const CMDS = {
       let total = 0;
       for (const p of rest.length ? rest : ['.']) {
         const w = c.walk(p, 'look');
-        if (w.err) code = c.fail(`du: cannot access '${p}': ${ERR[w.err]}`);
+        if (w.err) code = c.fail(`du: cannot access '${p}': ${ERR[w.err]}`, 1, w);
         else total += visit(c.fs.get(w.ino), p, 0);
       }
       if (o.c) c.out(`${size(total)}\ttotal\n`);

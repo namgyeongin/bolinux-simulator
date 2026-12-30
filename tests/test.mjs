@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['fs', 'shell', 'options', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
+const files = ['fs', 'shell', 'options', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops', 'motion'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
-const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, OPTIONS, optionsOf, optionLine, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor })`);
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, OPTIONS, optionsOf, optionLine, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor, sceneKind })`);
 const { Fs, F, D, Shell } = app;
 
 /* 화면을 그리는 파일까지 모두 한자리에서 읽는다. 이름이 겹치거나 문법이 틀리면 여기서 멈춘다. */

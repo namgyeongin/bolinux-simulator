@@ -171,7 +171,7 @@ class Runner {
 
   pipe(cmds) {
     let stdin = null; // null이면 키보드(터미널)
-    // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳
+    // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳, why 처음 난 오류의 원인
     const traces = Object.assign([], { a: this.snap() });
     if (!this.depth) this.pipes.push(traces);
     for (const [i, cmd] of cmds.entries()) {
@@ -294,8 +294,14 @@ class Ctx {
   }
   out(s) { this.write(1, s); }
   err(s) { this.write(2, s); }
-  /* 오류를 출력하고 종료 코드를 돌려준다. */
-  fail(s, code = 1) { this.err(s + '\n'); return code; }
+  /* 오류를 출력하고 종료 코드를 돌려준다. at은 이 오류를 일으킨 경로 찾기(walk)의 기록이다.
+   * 아직 없는 이름을 확인한 것처럼 정상적인 경로 찾기도 기록에 남으므로, 해설과 모션그래픽은 여기서 적어 둔 원인(why)만 읽는다. */
+  fail(s, code = 1, at) {
+    const act = [this.t.acts.at(-1)].find((a) => ['deny', 'notowner'].includes(a?.k)); // 권한이 막은 것이면 그 기록이 바로 앞에 있다
+    this.t.why ||= { text: s, act, walk: !act && at?.err ? at : null };
+    this.err(s + '\n');
+    return code;
+  }
   act(k, data) { this.t.acts.push({ k, ...data }); }
 
   /* 터미널에서 y/n을 묻는다. 답이 아직 없으면 실행을 멈추고, 답을 받은 뒤 처음부터 다시 계산한다. */
@@ -316,8 +322,10 @@ class Ctx {
   walk(path, role) {
     const w = this.fs.walk(path, this.s.cwd, this.who);
     const at = (ino) => this.fs.path(ino);
-    this.t.walks.push({ ...w, role, start: at(w.from), hops: w.hops.map((h) => ({ ...h, path: at(h.to) })), stop: w.stop && at(w.stop), end: w.ino && at(w.ino) });
-    if (w.err === 'EACCES') this.deny(this.fs.get(w.stop), 1);
+    const { stop } = w;
+    Object.assign(w, { role, start: at(w.from), hops: w.hops.map((h) => ({ ...h, path: at(h.to) })), stop: stop && at(stop), end: w.ino && at(w.ino) });
+    this.t.walks.push(w);
+    if (w.err === 'EACCES') this.deny(this.fs.get(stop), 1);
     return w;
   }
   deny(n, bit) {
@@ -344,19 +352,19 @@ class Ctx {
       if (op === '2>&1') { this.fd[2] = this.fd[1]; continue; }
       const names = this.r.expand(target);
       const name = names[0];
-      const bad = (why) => { this.fail(`${this.r.bash}: ${name}: ${why}`); return false; };
+      const bad = (why, at) => { this.fail(`${this.r.bash}: ${name}: ${why}`, 1, at); return false; };
       if (names.length !== 1 && this.mac) throw new Sim('맥의 zsh는 이럴 때 여러 파일에 한꺼번에 써요. 이 실습에서는 지원하지 않아요.');
       if (names.length !== 1) { this.fail(`${this.r.bash}: ${target.raw}: ambiguous redirect`); return false; }
       const w = this.walk(name, op === '<' ? 'read' : 'write');
       const n = w.ino && this.fs.get(w.ino);
       if (op === '<') {
-        if (w.err) return bad(ERR[w.err]);
+        if (w.err) return bad(ERR[w.err], w);
         if (!this.may(n, 4)) return bad(ERR.EACCES);
         this.t.in = n.text;
         this.t.from = this.path(n.ino);
         continue;
       }
-      if (w.err && (w.err !== 'ENOENT' || w.dir === null)) return bad(ERR[w.err]);
+      if (w.err && (w.err !== 'ENOENT' || w.dir === null)) return bad(ERR[w.err], w);
       if (n && n.dir) return bad(ERR.EISDIR);
       if (n ? !this.may(n, 2) : !this.mayEdit(this.fs.get(w.dir))) return bad(ERR.EACCES);
       const ino = n ? n.ino : this.create(w, { text: '' });
@@ -379,6 +387,7 @@ class Ctx {
     const cmd = Object.hasOwn(CMDS, name) && CMDS[name];
     if (!cmd) {
       if (isReal(name, this.mac)) throw new Sim(`${name} 명령은 실제 ${this.mac ? '맥' : '리눅스'}에 있지만 이 실습에서는 지원하지 않아요.`);
+      this.t.unknown = true;
       return this.fail(`${this.r.bash === 'bash' ? '' : this.r.bash + ': '}${name}: command not found`, 127);
     }
     if (args[0] === '--help') {
@@ -392,8 +401,7 @@ class Ctx {
       code = cmd.run(args, this) || 0;
     } catch (e) {
       if (!(e instanceof Usage)) throw e;
-      this.err(e.message + '\n');
-      code = ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1;
+      code = this.fail(e.message, ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1);
     }
     return code === 2 && this.mac && !GNU_LIKE.includes(name) ? 1 : code; // 맥에서 실패를 2로 알리는 명령은 grep과 sort뿐이다
   }
@@ -401,7 +409,7 @@ class Ctx {
   /* 셸 스크립트 실행: ./이름 은 실행 권한(x)이, bash 이름 은 읽기 권한(r)만 필요하다. */
   script(name, needX) {
     const w = this.walk(name, 'run');
-    const bad = (why, code) => this.fail(`${needX ? this.r.bash : this.t.name}: ${name}: ${why}`, code);
+    const bad = (why, code) => this.fail(`${needX ? this.r.bash : this.t.name}: ${name}: ${why}`, code, w);
     if (w.err) return bad(ERR[w.err], 127);
     const n = this.fs.get(w.ino);
     if (n.dir) return bad(ERR.EISDIR, 126);

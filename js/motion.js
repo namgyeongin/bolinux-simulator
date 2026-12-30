@@ -400,8 +400,7 @@ function newPaths(a, b, dir = '/') {
 function treeScene(m, box, { a, b, t, target, title }) {
   const acts = (...kinds) => (t ? t.acts.filter((x) => kinds.includes(x.k)) : []);
   const walks = t ? t.walks : [];
-  // 새로 만들 이름이 아직 없는 것은 당연하다. 찾아야 할 것이 없거나 중간 폴더가 없을 때만 길을 잃은 것이다.
-  const lost = t && t.code && walks.find((w) => w.err && (w.dir === null || !['new', 'to', 'write'].includes(w.role)));
+  const lost = t && t.code && t.why?.walk; // 길을 잃어서 실패했다면 그 경로. 해설도 같은 기록을 설명한다
   const lists = acts('list');
   const moved = acts('copy', 'move');
   const found = acts('find')[0];
@@ -701,7 +700,7 @@ function permScene(m, box, { t, title, kind }) {
   const wrap = box.appendChild(el('<div class="center"></div>'));
 
   if (kind === 'list') return listPerm(m, wrap, t);
-  const it = act('mode') || act('own') || act('deny');
+  const it = kind === 'deny' ? t.why.act : act('mode') || act('own');
   const card = wrap.appendChild(permCard({ ...it, ...(it.k === 'own' ? it.a : {}), mode: it.a?.toFixed ? it.a : it.mode }));
   const line = (k) => $(`.pr.${k}`, card);
 
@@ -892,8 +891,8 @@ function sceneKind(pipe) {
   const t = pipe.at(-1);
   const bad = pipe.find((x) => x.code && x.err);
   if (bad) {
-    if (bad.code === 127 && !bad.name.includes('/')) return 'word';
-    if (bad.acts.some((k) => k.k === 'deny')) return 'deny';
+    if (bad.unknown) return 'word';
+    if (bad.why?.act?.k === 'deny') return 'deny';
     if (!pipe.some((x) => x.acts.some((k) => k.k === 'lines'))) return 'tree';
   }
   if (pipe.length > 1 || t.sink || t.from || FLOW.includes(t.name)) return t.sim || !t.name ? null : 'flow';

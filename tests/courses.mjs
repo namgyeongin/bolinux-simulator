@@ -125,6 +125,23 @@ export default function testCourses({ app, check }) {
     ['chmod 여러 개', 'chmod 600 a.log b.log', /`a.log` 등 2개의 권한/], ['chmod 그대로', 'chmod 664 a.log', /이미 같은 권한/],
   ]) check(`해설 ${name}`, want.test(told(line)) || told(line), true);
 
+  /* 실패한 까닭: 해설, 모션그래픽이 멈추는 곳(why), 장면이 모두 터미널의 오류와 같은 대상을 가리키는가 */
+  const free = Lesson.start(COURSES.basic, COURSES.basic.free, {});
+  for (const [line, title, lost, kind] of [
+    ['cp nope.txt x', /복사할 원본을 찾지 못했어요.*`nope.txt`가 없어요.*`x`는 새로 생길 이름/, 'nope.txt', 'tree'], ['mv nope.txt x', /옮길 원본을 찾지 못했어요.*`nope.txt`가/, 'nope.txt', 'tree'],
+    ['cp docs backup', /폴더는 그냥 복사할 수 없어요/, null, 'tree'], ['cp memo.txt missing/x', /중간에 있어야 할 폴더가 없어요.*`missing`/, 'missing/x', 'tree'], ['cp memo.txt missing/', /도착할 곳이 폴더가 아니에요/, null, 'tree'],
+    ['cat nope.txt > result.txt', /그런 이름이 없어요.*`nope.txt`/, 'nope.txt', 'tree'], ['cp memo.txt report.txt nope', /도착할 곳이 폴더가 아니에요/, null, 'tree'], ['rmdir memo.txt', /폴더가 아니라 파일이에요.*`rmdir`/, null, 'tree'],
+    ['mv docs memo.txt', /같은 이름의 파일이 있어요/, null, 'tree'], ['cd memo.txt', /폴더가 아니라 파일이에요.*`cd`/, null, 'tree'], ['bash nope.sh', /그런 이름이 없어요.*`nope.sh`/, 'nope.sh', 'tree'], ['touch /etc/x', /쓰기\(w\) 권한이 없어요/, null, 'deny'],
+    ['ls nope 2>&1 | wc -l', /`nope`는 없어요.*다음 명령으로 넘어갔어요/, 'nope', 'flow'], ['ls nope 2> err.txt', /`nope`는 없어요.*`err.txt`로 들어갔어요/, 'nope', 'tree'], ['find /home -name x 2>/dev/null', /권한이 없어요.*`\/dev\/null`로 보내서/, null, 'deny'], ['lss', /그런 이름의 명령이 없어요/, null, 'word'],
+  ]) {
+    const r = Shell.run(free, line);
+    const pipe = r.pipes.at(-1);
+    const c = coach(r);
+    check(`실패 해설 ${line}`, title.test(`${c.title} ${c.text}`) || `${c.title} ${c.text}`, true);
+    check(`실패한 경로 ${line}`, pipe.find((t) => t.why).why.walk?.path ?? null, lost);
+    check(`실패 장면 ${line}`, app.sceneKind(pipe), kind);
+  }
+
   const basic = (line, no = 2) => coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[no], COURSES.basic.units[no].steps[0]), line)).title;
   check('해설 cd..', basic('cd..'), '띄어쓰기가 빠졌어요');
   check('해설 LS', basic('LS'), '리눅스 명령은 소문자로 써요');

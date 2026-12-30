@@ -125,7 +125,7 @@ function macCoach(t) {
   if (t.code === 127 && LINUX_ONLY.includes(t.name)) return ['bad', '리눅스에만 있는 명령이에요', `맥에는 ${josa(t.name, '이', '가')} 들어 있지 않아요. 환경마다 쓸 수 있는 명령이 다르니, 안내를 따라 할 때는 어느 환경의 설명인지 먼저 확인하세요.`];
   if (t.name === 'exit' && !t.acts.length) return ['ok', '셸을 끝냈어요', '실제 맥에서는 이 창에 더 입력할 수 없어요. 새 창을 열면 홈 폴더에서 다시 시작해요.'];
   if (t.name === 'ssh' && !t.code) return ['ok', `${t.acts[0].to}에 접속했어요`, '맥에서 접속했지만 이제부터는 이 서버의 리눅스 문법을 써요. `uname`으로 확인해 보세요. `exit`를 입력하면 맥으로 돌아가요.'];
-  const late = t.walks.find((w) => /^-./.test(w.path));
+  const late = t.walks.find((w) => w.err && /^-./.test(w.path));
   if (late) return ['bad', '옵션을 이름으로 읽었어요', `맥에서는 이름이 한 번 나오면 그 뒤의 \`${late.path}\`도 이름으로 읽어요. \`${optionsFirst(t)}\`처럼 옵션을 먼저 적으면 리눅스와 맥에서 모두 통해요.`];
   if (t.inner) return ['info', '폴더 안의 것만 복사했어요', '맥의 `cp`는 폴더 이름이 `/`로 끝나면 그 안의 것만 복사해요. 리눅스에서는 폴더가 통째로 들어가요. 이름 끝의 `/`를 빼면 어디서나 폴더째 복사돼요.'];
   const loose = t.walks.find((w) => w.loose);
