@@ -12,6 +12,7 @@
  * commit이 붙은 단계에서 탐색기 화면도 명령 후의 모습으로 바뀐다. */
 
 const SPEED = 1.15; // 재생 속도. 모든 움직임과 기다림에 똑같이 적용된다
+const ARROW = 1.25; // 파란 화살표는 가는 방향을 눈으로 따라갈 수 있게 다른 움직임보다 조금 천천히 나아간다
 const EASE = 'cubic-bezier(.22,.8,.24,1)';
 const SPRING = 'cubic-bezier(.34,1.5,.64,1)';
 const ticks = (s) => '`' + s + '`';
@@ -165,6 +166,7 @@ class Motion {
   }
   /* 화살촉이 선을 이끌고 나아가 도착한 곳에 남는다. back이면 선의 끝에서 처음으로 간다. */
   arrow(line, { back = false, ms = 420 } = {}) {
+    ms *= ARROW;
     line.tip ||= line.ownerSVGElement.parentNode.appendChild(el('<svg class="tip" viewBox="-16 -8 32 16"><path d="M0 0-15-7-11 0-15 7z"/></svg>'));
     Object.assign(line.tip.style, { offsetPath: `path("${line.getAttribute('d')}")`, offsetRotate: back ? 'reverse' : 'auto' });
     const end = back ? -1 : 1;
@@ -344,10 +346,10 @@ class FolderMap {
       const B = this.seat(p);
       this.item(this.here).classList.remove('here');
       this.pen.classList.toggle('left', B.x < A.x);
-      await this.m.to(this.pen, arc(A, B, 30 + Math.hypot(B.x - A.x, B.y - A.y) * 0.16), 620, { ease: 'linear' });
+      await this.m.to(this.pen, arc(A, B, 30 + Math.hypot(B.x - A.x, B.y - A.y) * 0.16), 500, { ease: 'linear' });
       this.here = p;
       this.add(p, 'here');
-      await this.m.to($('span', this.pen), [{ transform: 'scale(1.16,.8)' }, { transform: 'scale(.95,1.06)' }, { transform: 'none' }], 260);
+      await this.m.to($('span', this.pen), [{ transform: 'scale(1.16,.8)' }, { transform: 'scale(.95,1.06)' }, { transform: 'none' }], 210);
     }
   }
   /* 이름들이 화면 출력 칸으로 날아간다. */
@@ -416,7 +418,7 @@ function treeScene(m, box, { a, b, t, target, title }) {
     $('span', map.tty).classList.add('glue');
     step('맨 위 `/`부터 현재 위치까지, 지나온 폴더 이름을 차례로 이어 붙여요.', async () => {
       const road = (async () => { for (const { path } of printed.slice(1)) await map.draw(path, false, 'hot', 260); })();
-      await map.emit(printed, 260);
+      await map.emit(printed, 260 * ARROW);
       await road;
     });
     step(`${ticks(b.cwd)}, 이것이 지금 위치의 전체 주소예요. 이동한 것은 아니에요.`, () => m.pulse($('span', map.pen)));
