@@ -163,6 +163,18 @@ class Motion {
     await this.to(copy, arc(A, B, lift, [s, (s * B.h) / A.h]), ms, { delay, ease: 'linear' });
     copy.remove();
   }
+  /* 화살촉이 선을 이끌고 나아가 도착한 곳에 남는다. back이면 선의 끝에서 처음으로 간다. */
+  arrow(line, { back = false, ms = 420 } = {}) {
+    line.tip ||= line.ownerSVGElement.parentNode.appendChild(el('<svg class="tip" viewBox="-16 -8 32 16"><path d="M0 0-15-7-11 0-15 7z"/></svg>'));
+    Object.assign(line.tip.style, { offsetPath: `path("${line.getAttribute('d')}")`, offsetRotate: back ? 'reverse' : 'auto' });
+    const end = back ? -1 : 1;
+    const short = Math.min(0.4, 9 / line.getTotalLength()); // 뾰족한 끝 밖으로 선이 나오지 않게 조금 덜 긋는다
+    const ease = 'ease-in-out';
+    return Promise.all([
+      this.to(line.tip, [{ offsetDistance: back ? '100%' : '0%', opacity: 0 }, { opacity: 1, offset: 0.3 }, { offsetDistance: back ? '0%' : '100%', opacity: 1 }], ms, { ease }),
+      this.to(line, [{ strokeDashoffset: end }, { strokeDashoffset: end * short }], ms, { ease }),
+    ]);
+  }
   /* 조각으로 흩어지며 사라진다. */
   burst(node) {
     if (this.fast) return;
@@ -302,19 +314,14 @@ class FolderMap {
   see(p, on) { for (const x of [this.item(p), this.edges.get(p)]) if (x) x.style.opacity = on; }
   add(p, cls) { this.item(p)?.classList.add(cls); }
 
-  /* 선 하나를 따라 빛이 지나간다. */
-  async draw(p, up, cls = 'hot', ms = 420) {
+  /* 폴더 사이의 선 하나를 칠한다. 지나간 길(hot)에는 가는 방향으로 화살표가 붙는다. */
+  draw(p, up, cls = 'hot', ms = 420) {
     const edge = this.edges.get(p) || this.edges.get(upOf(p) + '/*');
-    if (!edge) return;
-    const hot = this.svg.appendChild(edge.cloneNode());
-    hot.setAttribute('class', cls);
-    hot.style.opacity = 1;
-    if (cls !== 'hot') { await this.m.fade(hot); return; }
-    const dot = this.map.insertBefore(el('<i class="comet"></i>'), this.pen);
-    dot.style.offsetPath = `path("${edge.getAttribute('d')}")`;
-    this.m.to(dot, [{ offsetDistance: up ? '100%' : '0%' }, { offsetDistance: up ? '0%' : '100%' }], ms, { ease: 'ease-in-out' });
-    await this.m.to(hot, [{ strokeDashoffset: up ? -1 : 1 }, { strokeDashoffset: 0 }], ms, { ease: 'ease-in-out' });
-    dot.remove();
+    if (!edge) return undefined;
+    const line = this.svg.appendChild(edge.cloneNode());
+    line.setAttribute('class', cls);
+    line.style.opacity = 1;
+    return cls === 'hot' ? this.m.arrow(line, { back: up, ms }) : this.m.fade(line);
   }
   /* 경로를 출발점부터 한 칸씩 따라간다. */
   async follow(w) {
@@ -760,16 +767,16 @@ function listPerm(m, wrap, t) {
 /* 내 PC에서 어느 서버까지 이어져 있는지. path는 거쳐 온 서버들 */
 function hostScene(m, box, { t, hosts, path, was, remote }) {
   const list = remote ? hosts : [path.at(-1)];
-  const wrap = box.appendChild(el(`<div class="hosts"><svg></svg>${remote ? `<div class="pc">${art('laptop', 92, 69)}<b>내 PC</b></div>` : ''}<div class="racks">${list.map((h) => `<div class="rack ${serverOf(h)}" data-h="${h}">${art('rack', 62, 67)}<b>${h}</b><em>${SERVER[serverOf(h)] || '이 컴퓨터'}</em></div>`).join('')}</div><div class="tty"><em>화면 출력</em><span></span></div></div>`));
-  const svg = $('svg', wrap);
+  const wrap = box.appendChild(el(`<div class="hosts"><svg class="wires"></svg>${remote ? `<div class="pc">${art('laptop', 92, 69)}<b>내 PC</b></div>` : ''}<div class="racks">${list.map((h) => `<div class="rack ${serverOf(h)}" data-h="${h}">${art('rack', 62, 67)}<b>${h}</b><em>${SERVER[serverOf(h)] || '이 컴퓨터'}</em></div>`).join('')}</div><div class="tty"><em>화면 출력</em><span></span></div></div>`));
+  const svg = $('.wires', wrap);
   const anchor = (h, side) => {
-    const r = m.rect(h === null ? $('.pc .art', wrap) : $(`[data-h="${h}"] .art`, wrap));
+    const r = m.rect(h === null ? $('.pc .art', wrap) : $(`[data-h="${h}"]`, wrap));
     return { x: r.x + r.w / 2, y: side === 'top' ? r.y : r.y + r.h };
   };
   const wire = (from, to) => {
     const A = anchor(from, 'bottom');
     const B = anchor(to, from === null ? 'top' : 'bottom');
-    const d = from === null ? `M${A.x} ${A.y}C${A.x} ${(A.y + B.y) / 2} ${B.x} ${(A.y + B.y) / 2} ${B.x} ${B.y}` : `M${A.x} ${A.y + 40}C${A.x} ${A.y + 104} ${B.x} ${B.y + 104} ${B.x} ${B.y + 40}`;
+    const d = from === null ? `M${A.x} ${A.y}C${A.x} ${(A.y + B.y) / 2} ${B.x} ${(A.y + B.y) / 2} ${B.x} ${B.y}` : `M${A.x} ${A.y}C${A.x} ${A.y + 62} ${B.x} ${B.y + 62} ${B.x} ${B.y}`;
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     line.setAttribute('d', d);
     line.setAttribute('pathLength', 1);
@@ -780,24 +787,25 @@ function hostScene(m, box, { t, hosts, path, was, remote }) {
   const now = path.at(-1);
   const go = t && t.acts.find((k) => k.k === 'ssh');
   const lines = links(go && !go.back ? path : go ? was : path);
+  lines.slice(0, go && !go.back ? -1 : undefined).forEach((l) => m.arrow(l, { ms: 0 }));
   light(go ? was.at(-1) : now);
 
   if (go && !go.back) {
     lines.at(-1).style.strokeDashoffset = 1;
     return [
-      { say: `${ticks(go.from)}에서 ${josa(go.to, '으로', '로')} 접속을 요청해요.`, run: () => m.to(lines.at(-1), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 900) },
+      { say: `${ticks(go.from)}에서 ${josa(go.to, '으로', '로')} 접속을 요청해요.`, run: () => m.arrow(lines.at(-1), { ms: 900 }) },
       { say: `연결됐어요. 이제부터 입력하는 명령은 **${now}**에서 실행돼요.`, run: () => { light(now); return m.pulse($(`[data-h="${now}"]`, wrap)); }, commit: true },
     ];
   }
   if (go) {
     return [
-      { say: `${josa(go.from, '과의', '와의')} 연결을 끝내요. 서버가 꺼지는 것은 아니에요.`, run: () => m.to(lines.at(-1), [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], 700) },
+      { say: `${josa(go.from, '과의', '와의')} 연결을 끝내요. 서버가 꺼지는 것은 아니에요.`, run: () => Promise.all([m.fade(lines.at(-1).tip, 0), m.to(lines.at(-1), [{ strokeDashoffset: 0.05 }, { strokeDashoffset: 1 }], 700)]) },
       { say: `원래 있던 ${josa(now, '으로', '로')} 돌아왔어요.`, run: () => { light(now); return m.pulse($(`[data-h="${now}"]`, wrap)); }, commit: true },
     ];
   }
   if (!t) return [{ say: `지금 연결된 곳은 ${josa(now, '이에요', '예요')}. 명령은 내 PC가 아니라 이 서버에서 실행돼요.` }];
   return [
-    { say: remote ? '내 PC에서 입력한 명령이 연결을 타고 서버로 가요.' : '이 컴퓨터에게 이름을 물어봐요.', run: async () => { for (const l of lines) await m.to(l, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 600); await m.pulse($(`[data-h="${now}"]`, wrap)); } },
+    { say: remote ? '내 PC에서 입력한 명령이 연결을 타고 서버로 가요.' : '이 컴퓨터에게 이름을 물어봐요.', run: async () => { for (const l of lines) await m.arrow(l, { ms: 600 }); await m.pulse($(`[data-h="${now}"]`, wrap)); } },
     { say: `명령을 실행한 컴퓨터는 ${josa(now, '이에요', '예요')}.`, run: async () => { const w = $('.tty span', wrap).appendChild(el(`<b>${now}</b>`)); w.style.opacity = 0; await m.fly($(`[data-h="${now}"] b`, wrap), w, { lift: 6 }); await m.fade(w, 1, 120); } },
   ];
 }
