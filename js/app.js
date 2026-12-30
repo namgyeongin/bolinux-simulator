@@ -224,9 +224,11 @@ class Lab {
     const react = this.log.length && step.react?.(Lesson.look(this.world, this.log), this.log.at(-1));
     if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
     // 방금 바뀐 줄과 그다음 할 일이 보이게 한다. 첫 명령을 입력했다면 바뀐 것이 없어도 할 일을 보여준다.
-    const li = $$('.todo .new', this.guide).at(-1) || (this.log.length === 1 && $('.todo li', this.guide));
-    const row = pressed ? $('.todo', this.guide) : li && (li.nextElementSibling || li);
-    if (row && !step.cmd) row.scrollIntoView({ block: pressed ? 'start' : 'nearest', behavior: 'smooth' });
+    // 휴대폰처럼 안내가 따로 스크롤되지 않는 화면에서는 터미널을 보던 자리가 튀지 않게 그대로 둔다.
+    const area = $('.g-scroll', this.guide);
+    const li = $$('.todo .new', area).at(-1) || (this.log.length === 1 && $('.todo li', area));
+    if (pressed) $('.todo', area).scrollIntoView({ behavior: 'smooth' });
+    else if (li && !step.cmd && area.scrollHeight > area.clientHeight) (li.nextElementSibling || li).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     if (result.ok) this.pass();
     else if (pressed) $('[data-do=check]', this.guide).textContent = '다시 확인';
   }
