@@ -193,10 +193,11 @@
 .m-row.new { animation: w-new 2.6s; } .m-row.mod { animation: w-mod 2.2s; } .m-row.gone { animation: w-gone .8s forwards; }
 .m-list { flex: 1; min-height: 0; overflow: auto; }
 .m-follow { flex: none; padding: 5px 9px 7px; background: #f4f4f4; border-top: 1px solid #ddd; font-size: 11.8px; } .m-follow p { display: flex; align-items: center; gap: 6px; } .m-follow span { display: grid; place-items: center; width: 13px; height: 13px; border: 1px solid #8a8a8a; background: #fff; color: #1c5fa8; } .m-follow .i { stroke-width: 2.2; }
-.m-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #d6d6d6; }
-.m-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; height: 30px; padding: 0 4px; }
+.m-main { container-type: inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; background: #d6d6d6; }
+.m-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; height: 30px; padding: 0 4px; overflow: auto hidden; scrollbar-width: none; }
 .m-tabs button { flex: none; display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 13px; border: 1px solid #b5b5b5; border-bottom: 0; border-radius: 6px 6px 0 0; background: #e6e6e6; font-size: 12.5px; } .m-tabs b { font-weight: 600; }
 .m-tabs i { width: 9px; height: 9px; border-radius: 50%; background: var(--srv); }
+@container (max-width: 330px) { .m-tabs button { gap: 4px; padding: 0 6px; } .m-tabs span { display: none; } } /* 좁으면 번호를 빼서 서버 이름을 모두 보여준다. 어디에 접속했는지 확인하는 실습이라 이름이 잘리면 안 된다 */
 .m-tabs [aria-selected=true] { height: 28px; background: #fff; box-shadow: inset 0 3px var(--srv); }
 .prod { --srv: #d6303d; } .dev { --srv: #2a9a5b; } .test { --srv: #d08a12; }
 .m-tabs .prod[aria-selected=true] { background: #ffe9e9; }

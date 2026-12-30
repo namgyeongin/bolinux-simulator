@@ -330,7 +330,7 @@ class MobaFrame {
         <div class="m-main"><div class="m-tabs" role="tablist"></div><div class="slot"></div></div>
       </div>
     </section>`);
-    $('.m-tabs', this.el).innerHTML = tabs.map((host, i) => `<button role="tab" class="${serverOf(host)}" data-i="${i}"><i></i>${i + 2}. <b>${host}</b></button>`).join('');
+    $('.m-tabs', this.el).innerHTML = tabs.map((host, i) => `<button role="tab" class="${serverOf(host)}" data-i="${i}"><i></i><span>${i + 2}. </span><b>${host}</b></button>`).join('');
     $('.m-tabs', this.el).addEventListener('click', (e) => { const t = e.target.closest('button'); if (t) onTab(Number(t.dataset.i)); });
   }
   attach(terms) { this.terms = terms; $('.slot', this.el).append(...terms.map((t) => t.el)); }
@@ -343,6 +343,7 @@ class MobaFrame {
       t.className = serverOf(host);
       t.setAttribute('aria-selected', i === tab);
       $('b', t).textContent = host;
+      if (i === tab) t.parentElement.scrollLeft = t.offsetLeft - 30; // 탭이 다 들어가지 않을 때도 지금 서버는 보이게
     });
     $('.m-title b', this.el).textContent = `${b.host} (${b.user})`;
     $('.m-path', this.el).textContent = b.cwd === '/' ? '/' : b.cwd + '/';
