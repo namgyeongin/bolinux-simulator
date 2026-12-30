@@ -7,8 +7,8 @@ const saved = () => { try { return JSON.parse(localStorage.getItem('linux-cli-la
 const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...saved() };
 const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
 
-/* 서비스 이름: '보다 + 리눅스', 눈으로 보는 리눅스. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
-const BRAND = ['보리눅스', '눈으로 보는 리눅스'];
+/* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
+const BRAND = ['보리눅스', '눈으로 보는 리눅스 시뮬레이터'];
 const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
 const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
@@ -468,7 +468,7 @@ class Home {
       const keys = allOf(id);
       const n = doneIn(keys);
       return `<article class="course ${card.wide ? 'wide' : ''}" data-id="${id}"><div class="c-shot"></div><div class="c-text">
-        <h2>${mark(id)}${name}</h2><p>${card.text}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <header><h2>${mark(id)}${name}</h2><a href="#/${id}/free">${icon('screen', 17)}자유 실습</a></header><p>${card.text}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
         <p class="prog" style="--p:${(n / keys.length) * 100}%"><span>${units.length}개 단원에 실습 ${keys.length}개</span><b>${n ? `${n}개 완료` : '아직 시작 전'}</b></p>${unitList(id)}</div></article>`;
     }).join('');
 
@@ -477,7 +477,7 @@ class Home {
         <div class="h-text">
           <p class="brand">${art('penguin', 34, 37)}<b>${BRAND[0]}</b><span>${BRAND[1]}</span></p>
           <h1>까만 화면 앞에서<br>멈칫했던 당신에게</h1>
-          <p>겁이 났던 건 당신 탓이 아니에요. 무슨 일이 일어나는지 보이지 않았을 뿐이에요. 이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요. 한 줄씩 같이 가요.</p>
+          <p>이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요.<br>한 줄씩 같이 극복해봐요.</p>
           <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
           <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '이어서 하기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
         </div>

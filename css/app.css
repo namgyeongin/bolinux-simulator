@@ -318,6 +318,7 @@ code u { text-decoration: none; white-space: nowrap; }
 [data-id=basic] .shot .os { width: 800px; height: 560px; }
 [data-id=basic] .shot .win { position: absolute; right: 0; bottom: 0; width: 720px; height: 440px; box-shadow: 0 34px 70px -24px #1d1b2690; }
 .c-text { padding: 26px 28px 24px; }
+.c-text header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .c-text header a { flex: none; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 17px 0 14px; border-radius: 12px; background: #300a24; color: #fff; font-weight: 650; transition: background .15s, transform .15s; } .c-text header a:hover { background: #57163f; transform: translateY(-1px); }
 .c-text h2 { display: flex; align-items: center; gap: 11px; font-size: 24px; font-weight: 750; letter-spacing: -.02em; } .c-text h2 i { width: 34px; height: 34px; font-size: 17px; }
 .c-text > p { margin-top: 8px; color: var(--ink2); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
@@ -363,7 +364,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .bar button { font-size: 12.5px; padding: 0 8px; }
   .lab .guide { position: static; height: auto; max-height: none; }
   .unfold { flex-direction: row; justify-content: center; padding: 8px; } .unfold span { writing-mode: horizontal-tb; }
-  .cta a { flex: 1 0 auto; justify-content: center; } .ways { grid-template-columns: 1fr; gap: 12px; } .ways .todo { height: 92px; }
+  .c-text { padding: 22px 22px 20px; } .c-text h2 { font-size: 21px; } .cta a { flex: 1 0 auto; justify-content: center; } .ways { grid-template-columns: 1fr; gap: 12px; } .ways .todo { height: 92px; }
   .road { grid-auto-flow: row; gap: 6px; } .road li + li::before { left: 31px; right: auto; top: -14px; height: 20px; border: 0; border-left: 3px dotted #bdb7cc; }
   .road button { grid-template-columns: auto 1fr; justify-items: start; gap: 0 16px; padding: 6px; text-align: left; } .road i { grid-row: span 2; margin: 3px; } .road b { align-self: end; } .play { padding: 24px 20px; } .play ul { grid-template-columns: 1fr; }
   .lab :is(.c-act, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .lab .m-tabs button { padding: 0 6px; } .cut { display: none; }
