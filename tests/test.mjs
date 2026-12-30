@@ -1,6 +1,5 @@
 // 실행: node tests/test.mjs
-// 기대값은 GNU bash 5.3 · coreutils 9.0 · grep 3.12 · findutils 4.11을 실행해 받은 출력이다.
-// 다만 rm, 권한 오류, invalid option 문구는 실행해 보지 않고 널리 알려진 리눅스 문구를 적었다.
+// 기대값은 GNU bash 5.3 · coreutils 9.0 · grep 3.12 · findutils 4.11을 실행해 받은 출력이다. rm, 권한 오류, 잘못된 옵션은 engine.mjs에서 실제 출력과 견준다.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
