@@ -585,7 +585,7 @@ class Home {
           <p>이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요.<br>한 줄씩 같이 극복해봐요.</p>
           <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
           <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '마지막 실습으로 돌아가기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
-          <p class="nudge">${art('penguin', 38, 41)}<span>뭐가 뭔지 하나도 모르겠다고요? 그럼 일단 두들겨 봐요!<br><a href="#/${ids[0]}/free">자유롭게 쳐 보기</a>를 누르고 아무거나 쳐 보세요.</span></p>
+          <p class="nudge">${art('penguin', 38, 41)}<span>뭐가 뭔지 하나도 모르겠다고요?<br><a href="#/${ids[0]}/free">자유롭게 쳐 보기</a>를 누르고 아무거나 쳐 보세요.</span></p>
         </div>
         <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(courseOn(ids[0], store.os), {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
