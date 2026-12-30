@@ -3,8 +3,9 @@
  * Shell.run(world, line, io)는 원래 world를 바꾸지 않고, 바뀐 world와 실행 기록을 돌려준다.
  * 모션그래픽과 탐색기, 채점은 이 기록만 읽는다. 그래서 '다시 보기'가 명령을 다시 실행하지 않는다.
  *
- * world = { hosts: { 이름: { name, bash, os?, fs, users, disks?, live? } }, tabs: [{ stack: [{ host, user, cwd, old }] }], tab, code }
- * os가 'mac'인 컴퓨터는 zsh와 BSD 명령처럼 움직인다. 맥의 문장은 mac.js에 있다. */
+ * world = { hosts: { 이름: { name, bash, os, fs, users, disks?, live? } }, tabs: [{ stack: [{ host, user, cwd, old }] }], tab, code }
+ * bash는 셸이 자기를 부르는 이름이다. 접속해서 연 셸은 -bash, 맥은 zsh다.
+ * os는 distro.js의 id다. 리눅스는 종류와 버전마다 줄임말, 기본 권한, 오류 문장이 다르고, 'mac'은 zsh와 BSD 명령처럼 움직인다. */
 
 class Sim extends Error {}    // 시뮬레이터가 지원하지 않는 기능
 class Syntax extends Error {} // bash 문법 오류
@@ -153,7 +154,7 @@ class Runner {
     try {
       list = parse(lex(line, this.zsh));
     } catch (e) {
-      if (e instanceof Syntax) { const s = `${this.bash}: ${e.message}\n`; this.out.push({ fd: 2, s: this.mac ? macErr(s) : s }); this.syntax = true; this.code = 2; return; }
+      if (e instanceof Syntax) { const s = `${this.bash}: ${e.message}\n`; this.out.push({ fd: 2, s: this.mac ? reword(MAC_SAYS, s) : s }); this.syntax = true; this.code = 2; return; }
       if (e instanceof Sim) return this.limit(e.message);
       throw e;
     }
@@ -165,7 +166,8 @@ class Runner {
   }
 
   get bash() { return Shell.host(this.w).bash; }
-  get mac() { return Shell.host(this.w).os === 'mac'; }
+  get os() { return osOf(Shell.host(this.w)); }
+  get mac() { return !!this.os.mac; }
   get zsh() { return this.mac && !this.depth; } // 맥에서도 스크립트는 bash가 실행한다
   limit(text) { this.sim = text; this.out.push({ fd: 'sim', s: text }); this.code = 1; }
 
@@ -274,17 +276,18 @@ class Ctx {
   get s() { return Shell.sess(this.w); }
   get host() { return Shell.host(this.w); }
   get fs() { return this.host.fs; }
+  get os() { return this.r.os; }
   get mac() { return this.r.mac; }
-  get umask() { return this.mac ? 0o022 : 0o002; } // 새로 만들 때 끄는 권한
+  get umask() { return this.os.umask; } // 새로 만들 때 끄는 권한
   get tty() { return this.fd[1] === 'tty' && (!this.up || this.up.tty); }
   get cols() { return this.r.io.cols || 80; }
 
   /* fd는 글의 종류(1 출력, 2 오류), way는 그 글이 타고 온 통로다. 스크립트 안에서 2>&1을 쓰면 둘이 달라진다.
-   * ready는 스크립트 안에서 이미 맥의 문장으로 바꿔 올려 보낸 글인가 */
+   * ready는 스크립트 안에서 이미 그 환경의 문장으로 바꿔 올려 보낸 글인가 */
   write(fd, s, ready, way = fd) {
     if (!s) return;
     this.t[fd === 1 ? 'out' : 'err'] += s;
-    if (fd === 2 && this.mac && !ready) s = macErr(s, this);
+    if (fd === 2 && !ready) s = localErr(s, this);
     if (!s) return;
     const to = this.fd[way];
     if (to === this.fd[1]) this.t.put += s;
@@ -307,7 +310,7 @@ class Ctx {
 
   /* 터미널에서 y/n을 묻는다. 답이 아직 없으면 실행을 멈추고, 답을 받은 뒤 처음부터 다시 계산한다. */
   ask(q) {
-    this.r.out.push({ fd: 2, s: this.mac ? macErr(q, this) : q });
+    this.r.out.push({ fd: 2, s: localErr(q, this) });
     const answer = (this.r.io.answers || [])[this.r.asked++];
     if (answer === undefined) throw new Need('ask');
     this.r.out.push({ fd: 'in', s: answer + '\n' });
@@ -381,15 +384,16 @@ class Ctx {
   exec(argv) {
     if (!argv.length) return 0;
     const low = argv[0].toLowerCase();
-    const [name, ...args] = !this.mac && ALIAS[argv[0]] ? [...ALIAS[argv[0]].split(' '), ...argv.slice(1)]
-      : this.mac && CMDS[low] && !['cd', 'exit', 'history'].includes(low) ? [low, ...argv.slice(1)] : argv; // 맥에는 별명이 없고, 명령도 파일이라 대문자로 써도 찾는다
+    const full = aliasOf(argv[0], this.os);
+    const [name, ...args] = full ? [...full.split(' '), ...argv.slice(1)]
+      : this.mac && CMDS[low] && !['cd', 'exit', 'history'].includes(low) ? [low, ...argv.slice(1)] : argv; // 맥은 명령도 파일이라 대문자로 써도 찾는다
     this.t.name = name;
     if (name.includes('/')) return this.script(name, true);
     const cmd = Object.hasOwn(CMDS, name) && CMDS[name];
     if (!cmd) {
-      if (isReal(name, this.mac)) throw new Sim(`${name} 명령은 실제 ${this.mac ? '맥' : '리눅스'}에 있지만 이 실습에서는 지원하지 않아요.`);
+      if (isReal(name, this.os)) throw new Sim(`${name} 명령은 실제 ${this.mac ? '맥' : '리눅스'}에 있지만 이 실습에서는 지원하지 않아요.`);
       this.t.unknown = true;
-      return this.fail(`${this.r.bash === 'bash' ? '' : this.r.bash + ': '}${name}: command not found`, 127);
+      return this.fail(`${this.os.kind === 'Ubuntu' ? '' : this.r.bash + ': '}${name}: command not found`, 127); // 우분투는 비슷한 명령을 찾아 주는 프로그램이 셸 대신 답한다
     }
     if (args[0] === '--help') {
       if (!this.tty) throw new Sim('도움말은 이 실습에서 따로 적은 글이라 파일이나 다음 명령으로 보낼 수 없어요. `--help`까지만 적어 주세요.');

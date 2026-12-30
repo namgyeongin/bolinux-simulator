@@ -1,5 +1,6 @@
 'use strict';
-/* 운영환경 실습: MobaXterm으로 운영·테스트·개발 서버에 접속해 상태를 확인하고 원인을 찾는다. 구조 설명은 basic.js에 있다.
+/* 운영환경 실습: MobaXterm(맥에서는 맥의 터미널)으로 운영·테스트·개발 서버에 접속해 상태를 확인하고 원인을 찾는다. 구조 설명은 basic.js에 있다.
+ * 맥을 골라도 서버는 언제나 리눅스다. 내 맥은 마지막 탭으로 하나 더 열어 둔다.
  * 과정의 중심은 '어느 서버에, 누구 계정으로, 어디에서, 무엇을 하려는가'를 먼저 확인하는 습관이다. */
 
 const GB = 1024 ** 3;
@@ -17,7 +18,7 @@ const appConf = (host) => `server=${host}\nport=8080\nlog_level=info\n`;
 
 const CONF = '/app/config/app.conf';
 
-const incident = (x) => x.on('prod01').text('/home/ops/incident.txt');
+const incident = (x) => x.on('prod01').text('~/incident.txt');
 
 /* 설정의 맨 끝에 line을 추가하는 할 일 */
 const addLine = (host, line) => ({
@@ -33,16 +34,18 @@ const checkedFirst = (x) => {
 };
 const CHECK_FIRST = { t: '무엇이든 바꾸기 전에 `hostname`으로 서버 확인하기', ok: checkedFirst, now: (x) => (checkedFirst(x) === false ? `서버를 확인하지 않고 바꿨어요. ${RESET}` : '') };
 
+const SERVERS = ['prod01', 'dev01', 'test01'];
+
 COURSES.ops = {
-  name: '운영환경 실습', env: 'moba', user: 'ops', tabs: ['prod01', 'dev01', 'test01'],
+  name: '운영환경 실습', env: 'moba', os: 'rhel9', user: 'ops', tabs: SERVERS, on: { mac: { tabs: [...SERVERS, '{host}'] } },
   card: {
     when: '실제 서버를 돌본다면', color: '#c2410c', tags: ['MobaXterm', '운영·개발·테스트 서버'],
     text: '실제 운영 서버처럼 꾸민 연습용 서버에 MobaXterm으로 접속해요. 모든 작업은 브라우저 안에서만 이루어져요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.',
     show: ['hostname', 'cd /app/logs', 'tail -n 100 app.log | grep ERROR'],
+    on: { mac: { tags: ['맥 터미널', '운영·개발·테스트 서버'], text: '실제 운영 서버처럼 꾸민 연습용 서버에 맥의 터미널로 접속해요. 모든 작업은 브라우저 안에서만 이루어져요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.' } },
   },
-  hosts: Object.fromEntries(['prod01', 'dev01', 'test01'].map((name) => [name, {
-    bash: '-bash',
-    users: { root: ['root'], ops: ['ops', 'deploy'], app: ['app'] },
+  hosts: (os) => ({ ...Object.fromEntries(SERVERS.map((name) => [name, {
+    ...machine(os.mac ? 'rhel9' : os.id, { ops: ['deploy'], app: [] }, true),
     disks: [{ dev: '/dev/sda2', size: 50 * GB, base: 14 * GB, at: '/' }, { dev: '/dev/sdb1', size: 100 * GB, base: name === 'prod01' ? 4 * GB : 0, at: '/app' }],
     live: { '/app/logs/app.log': ['INFO  GET /login 200 31ms', 'INFO  GET /cart 200 18ms', ...(name === 'prod01' ? ['ERROR login failed: too many connections'] : []), 'INFO  POST /orders 201 64ms', 'WARN  slow query 1204ms', 'INFO  GET /items/88 200 22ms'] },
     fs: (host) => ({
@@ -61,7 +64,7 @@ COURSES.ops = {
         } : { 'app.log': F(makeLog(300), byApp(0o640)) }, byApp(0o755)),
       }, byApp(0o775)),
     }),
-  }])),
+  }])), ...(os.mac && { [os.host]: machine(os.id, { ops: ['admin'] }) }) }),
   free: {},
   units: [
     {
@@ -72,6 +75,8 @@ COURSES.ops = {
           body: ['운영 업무에서는 내 PC의 MobaXterm으로 멀리 있는 서버에 접속해서 일해요. **터미널에 입력한 명령은 내 PC가 아니라 접속한 서버에서 실행돼요.** 그래서 Windows나 맥에서 접속해도 서버의 리눅스 문법으로 적어요. 왼쪽 파일 목록도 서버에 있는 파일이에요.',
             '위쪽 탭은 저마다 다른 서버예요. 명령어 문법은 개발할 때와 똑같지만, 운영 서버에서 한 실수는 실제 고객에게 영향을 줘요.'],
           demo: 'hostname',
+          on: { mac: { title: '내 맥이 아니라 서버에서 실행돼요', body: ['운영 업무에서는 내 맥의 터미널에서 `ssh`로 멀리 있는 서버에 접속해서 일해요. **터미널에 입력한 명령은 내 맥이 아니라 접속한 서버에서 실행돼요.** 그래서 맥을 쓰더라도 서버의 리눅스 문법으로 적어요. 파일 목록도 서버에 있는 파일이에요. 맥의 터미널에는 없는 화면이지만, 결과를 눈으로 볼 수 있게 붙여 두었어요.',
+            '위쪽 탭은 저마다 다른 서버이고, 마지막 탭만 내 맥이에요. 명령어 문법은 개발할 때와 거의 같지만, 운영 서버에서 한 실수는 실제 고객에게 영향을 줘요.'] } },
         },
         {
           title: '일을 시작하기 전 세 가지 확인',
@@ -180,7 +185,7 @@ COURSES.ops = {
         goals: [
           { t: '최근 200줄에서 `ERROR`가 있는 줄을 `incident.txt`에 저장하기', ok: (x) => (incident(x) || '').startsWith(lastErrors(200)), now: (x) => linesNow('incident.txt', incident(x)?.replace(/checked by ops\n$/, ''), chunks(lastErrors(200)).length) },
           { t: '`incident.txt` 맨 끝에 `checked by ops` 한 줄 덧붙이기', ok: (x) => /(^|\n)checked by ops\n$/.test(incident(x) || ''), now: (x) => endNow(incident(x)) },
-          { t: '`incident.txt`를 나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게 하기', ok: (x) => x.on('prod01').mode('/home/ops/incident.txt') === '640', now: (x) => permNow(x.on('prod01').node('/home/ops/incident.txt')) },
+          { t: '`incident.txt`를 나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게 하기', ok: (x) => x.on('prod01').mode('~/incident.txt') === '640', now: (x) => permNow(x.on('prod01').node('~/incident.txt')) },
         ],
         rules: [CHECK_FIRST],
         hints: ['`tail`, `|`, `grep`, `>`를 한 줄로 이어 보세요.', '덧붙일 때는 `>>`를 써야 먼저 저장한 오류가 남아요.', '권한은 `640`이에요.'],

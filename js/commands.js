@@ -3,9 +3,7 @@
  * ko·gist·label은 해설 화면이 그대로 쓰고, run(args, c)이 실제 동작이다. 종료 코드를 돌려준다(없으면 0).
  * label은 n개 인수 중 i번째의 역할 이름이다. 옵션과 그 뜻은 options.js에 적는다. */
 
-const ALIAS = { ll: 'ls -alF', la: 'ls -A', l: 'ls -F' };
-
-const REAL_CMDS = `vi vim nano emacs man info more apt apt-get dpkg yum dnf snap git npm node python python3 pip java make gcc docker
+const REAL_CMDS = `vi vim nano emacs man info more apt apt-get dpkg yum dnf rpm snap git npm node python python3 pip java make gcc docker
 kubectl systemctl service journalctl ps top htop kill killall free uptime vmstat iostat netstat ss ip ifconfig ping curl wget scp sftp
 rsync tar zip unzip gzip gunzip awk sed cut tr uniq tee xargs diff cmp stat file tree ln chgrp su passwd useradd usermod groupadd mount
 umount dd date cal env export printenv which whereis type alias unalias source jobs fg bg nohup crontab watch screen tmux w who
@@ -29,8 +27,8 @@ const human = (n, mac) => {
   while (n >= 1024) { n /= 1024; unit++; }
   return (n < 10 ? (near(n * 10) / 10).toFixed(1) : near(n)) + 'KMGT'[unit];
 };
-/* -v를 붙였을 때 알려 주는 한 일. 맥은 꾸미는 말과 따옴표 없이 이름만 적는다. */
-const did = (c, text) => c.out((c.mac ? text.replace(/^.*?'|'/g, '') : text) + '\n');
+/* -v를 붙였을 때 알려 주는 한 일. 맥은 꾸미는 말과 따옴표 없이 이름만 적고, 옛 리눅스는 따옴표가 둥글다. */
+const did = (c, text) => c.out((c.mac ? text.replace(/^.*?'|'/g, '') : c.os.core < 8.25 ? curly(text.replace(/^renamed /, '').replace(/^removed directory /, 'removed directory: ')) : text) + '\n');
 const when = (ms) => {
   const d = new Date(ms);
   const recent = Math.abs(Date.now() - ms) < 182 * DAY;
@@ -131,7 +129,8 @@ function columns(cells, width, mac) {
 
 function printList(c, o, list, total) {
   const rich = c.tty && !c.mac; // 맥은 색도 따옴표도 없이 이름만 보여준다
-  const quoted = rich && (o.l || !(o[1] || o.m)) && list.some((x) => quoteName(x.show) !== x.show);
+  const quote = rich && c.os.core > 8.25 ? quoteName : (s) => s; // 옛 리눅스는 띄어쓰기가 있는 이름에도 따옴표를 붙이지 않는다
+  const quoted = (o.l || !(o[1] || o.m)) && list.some((x) => quote(x.show) !== x.show);
   const blocks = (n) => { const size = n.dir ? c.fs.dirUsage : c.fs.usage(n); return o.h ? human(size, c.mac) : String(size / (c.mac ? 512 : 1024)); }; // 맥은 512바이트를 한 칸으로 센다
   const ahead = [o.i && ((n) => String(n.ino)), o.s && blocks].filter(Boolean).map((of) => { // 이름보다 앞에 적는 칸: 고유 번호와 차지하는 크기
     const col = list.map(({ n }) => of(n));
@@ -140,7 +139,7 @@ function printList(c, o, list, total) {
   });
   const before = (k) => ahead.map((col) => col[k]).join('');
   const cells = list.map(({ n, show }, k) => {
-    const q = rich ? quoteName(show) : show;
+    const q = quote(show);
     const name = (quoted && q === show ? ' ' : '') + q;
     const exec = !n.dir && n.mode & 0o111;
     const mark = n.dir ? (o.F || o.p ? '/' : '') : o.F && exec ? '*' : '';
@@ -155,7 +154,7 @@ function printList(c, o, list, total) {
   if (!o.l) return c.out(!cells.length ? '' : o.m ? withCommas(cells, c.cols) : c.tty && !o[1] ? columns(cells, c.cols, c.mac) : cells.map((x) => x.show + '\n').join(''));
 
   const rows = list.map(({ n }) => [
-    modeText(n), n.dir ? String(2 + c.fs.list(n).filter((k) => c.mac || k.dir).length) : '1', ...(o.n ? [String(idOf(c.host, n.own)), String(gidOf(c.host, n.grp))] : [n.own, n.grp]),
+    modeText(n) + (c.os.selinux ? '.' : ''), n.dir ? String(2 + c.fs.list(n).filter((k) => c.mac || k.dir).length) : '1', ...(o.n ? [String(idOf(c.host, n.own)), String(gidOf(c.host, n.grp))] : [n.own, n.grp]),
     o.h ? human(c.fs.size(n), c.mac) : String(c.fs.size(n)), when(n.mtime),
   ]);
   const w = [0, 1, 2, 3, 4, 5].map((i) => Math.max(...rows.map((r) => r[i].length)));
@@ -714,7 +713,7 @@ const CMDS = {
       } else ({ got: files, bad } = read(c, paths));
 
       const withName = o.H || (!o.h && (deep || paths.length > 1));
-      const tint = (code, s) => (c.tty && !c.mac ? paint(code, s) : s); // 우분투와 달리 맥은 찾은 글자를 칠하지 않는다
+      const tint = (code, s) => (c.tty && !c.mac && !c.os.plain ? paint(code, s) : s); // 맥과 데비안은 찾은 글자를 칠하지 않는다
       const how = ['q', 'l', 'L', 'c', 'o', 'v'].find((k) => o[k]);
       const keep = []; // 남은 줄. -A, -B, -C로 함께 보여준 줄도 들어간다
       let base = 0;
@@ -802,14 +801,15 @@ const CMDS = {
       if (sym) rest.unshift(sym);
       if (!rest.length) throw usage(c, 'missing operand');
       const [spec, ...paths] = rest;
-      if (!paths.length) throw usage(c, `missing operand after '${spec}'`);
+      if (!paths.length) throw usage(c, `missing operand after ‘${spec}’`);
       if (/[st]/.test(spec) && /^[ugoa]*[-+=]/.test(spec)) throw new Sim('특수 권한(s, t)은 이 실습에서 지원하지 않아요.');
       if (newMode(spec, { mode: 0 }) === null) throw usage(c, `invalid mode: ‘${spec}’`);
       return eachTarget(c, o, paths, (n, show) => {
         if (!['root', n.own].includes(c.who.name)) { c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who }); c.fail(`chmod: changing permissions of '${show}': ${ERR.EPERM}`); return false; }
         const mode = newMode(spec, n, c.umask);
         const both = (m) => `${m.toString(8).padStart(4, '0')} (${modeText({ ...n, mode: m }).slice(1)})`;
-        if (o.v || (o.c && mode !== n.mode)) c.out(c.mac ? (mode === n.mode ? '' : show + '\n') : `mode of '${show}' ${mode === n.mode ? `retained as ${both(mode)}` : `changed from ${both(n.mode)} to ${both(mode)}`}\n`);
+        const same = mode === n.mode;
+        if ((o.v || o.c) && !(same && (o.c || c.mac))) did(c, c.mac ? show : `mode of '${show}' ${same ? `retained as ${both(mode)}` : `changed from ${both(n.mode)} to ${both(mode)}`}`);
         c.act('mode', { path: c.path(n.ino), dir: n.dir, own: n.own, grp: n.grp, a: n.mode, b: mode });
         c.fs.set(n.ino, { mode });
         return true;
@@ -823,7 +823,7 @@ const CMDS = {
       const { o, rest } = options(c, args);
       if (!rest.length) throw usage(c, 'missing operand');
       const [spec, ...paths] = rest;
-      if (!paths.length) throw usage(c, `missing operand after '${spec}'`);
+      if (!paths.length) throw usage(c, `missing operand after ‘${spec}’`);
       const [user, group] = spec.split(':');
       const { users } = c.host;
       if (user && !users[user]) return c.fail(`chown: invalid user: ‘${spec}’`);
@@ -834,7 +834,7 @@ const CMDS = {
         if (!ok) { c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who, root: true }); c.fail(`chown: changing ownership of '${show}': ${ERR.EPERM}`); return false; }
         const name = (x) => [user && x.own, group !== undefined && x.grp].filter(Boolean).join(':');
         const same = next.own === n.own && next.grp === n.grp;
-        if (o.v || (o.c && !same)) c.out(c.mac ? (same ? '' : show + '\n') : `${same ? '' : 'changed '}${user ? 'ownership' : 'group'} of '${show}' ${same ? `retained as ${name(n)}` : `from ${name(n)} to ${name(next)}`}\n`);
+        if ((o.v || o.c) && !(same && (o.c || c.mac))) did(c, c.mac ? show : `${same ? '' : 'changed '}${user ? 'ownership' : 'group'} of '${show}' ${same ? `retained as ${name(n)}` : `from ${name(n)} to ${name(next)}`}`);
         c.act('own', { path: c.path(n.ino), dir: n.dir, mode: n.mode, a: { own: n.own, grp: n.grp }, b: next });
         c.fs.set(n.ino, next);
         return true;
@@ -851,7 +851,7 @@ const CMDS = {
       const args = words.slice(at);
       const as = o.u || 'root';
       if (c.who.name !== 'root' && !c.who.groups.some((g) => ['sudo', 'wheel', 'admin'].includes(g))) { c.act('nosudo', { who: c.who }); return c.fail(`${c.who.name} is not in the sudoers file.`); }
-      if (['cd', 'history', 'exit', 'help'].includes(args[0]) || (!CMDS[args[0]] && !REAL_CMDS.includes(args[0]) && !args[0].includes('/'))) return c.fail(`sudo: ${args[0]}: command not found`);
+      if (['cd', 'history', 'exit', 'help'].includes(args[0]) || (!CMDS[args[0]] && !isReal(args[0], c.os) && !args[0].includes('/'))) return c.fail(`sudo: ${args[0]}: command not found`);
       if (!c.host.users[as]) return c.fail(`sudo: unknown user ${as}`);
       const me = c.who;
       c.t.sudo = as;
@@ -880,7 +880,7 @@ const CMDS = {
       const all = groups.map((g) => `${gidOf(c.host, g)}(${g})`);
       c.act('who', { name, groups });
       if (only.length) return c.out((o.u ? [o.n ? name : idOf(c.host, name)] : (o.g ? groups.slice(0, 1) : groups).map((g) => (o.n ? g : gidOf(c.host, g)))).join(' ') + '\n');
-      c.out(`uid=${idOf(c.host, name)}(${name}) gid=${all[0]} groups=${all.join(',')}\n`);
+      c.out(`uid=${idOf(c.host, name)}(${name}) gid=${all[0]} groups=${all.join(',')}${c.os.selinux && !rest.length ? ' context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023' : ''}\n`);
     },
   },
 
@@ -909,9 +909,10 @@ const CMDS = {
     run(args, c) {
       const { o } = options(c, args);
       const n = c.host.name;
-      const os = c.mac ? { s: 'Darwin', n: n + '.local', r: '24.5.0', v: 'Darwin Kernel Version 24.5.0: Tue Apr 22 19:54:49 PDT 2025; root:xnu-11417.121.6~2/RELEASE_ARM64_T8112', m: 'arm64' }
-        : { s: 'Linux', n, ...(c.r.bash === 'bash' ? { r: '6.8.0-45-generic', v: '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024' } : { r: '5.14.0-503.11.1.el9_5.x86_64', v: '#1 SMP PREEMPT_DYNAMIC Wed Oct 16 11:04:23 EDT 2024' }), m: 'x86_64', p: 'x86_64', i: 'x86_64', o: 'GNU/Linux' };
-      const asked = Object.keys(os).filter((k) => (Object.keys(o).length ? o.a || o[k] : k === 's'));
+      const [r, v] = c.os.kernel;
+      const cpu = c.os.once ? 'unknown' : 'x86_64'; // -p와 -i를 모르는 리눅스도 있다. 그러면 -a에서는 빠진다
+      const os = c.mac ? { s: 'Darwin', n: n + '.local', r, v, m: 'arm64' } : { s: 'Linux', n, r, v, m: 'x86_64', p: cpu, i: cpu, o: 'GNU/Linux' };
+      const asked = Object.keys(os).filter((k) => (Object.keys(o).length ? o[k] || (o.a && os[k] !== 'unknown') : k === 's'));
       if (c.mac) asked.push(...['p', 'o'].filter((k) => o[k])); // 맥의 -a에는 이 둘이 들어 있지 않다
       c.act('os', { name: os.s });
       c.out(asked.map((k) => os[k] || { p: 'arm', o: 'Darwin' }[k]).join(' ') + '\n');

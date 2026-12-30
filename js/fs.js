@@ -56,8 +56,10 @@ class Fs {
   constructor(nodes = new Map(), next = ROOT, mac = false) { Object.assign(this, { nodes, next, mac }); }
 
   /* tree를 실제 폴더 구조로 만든다.
-   * 소유자 기본값: 시스템 폴더와 /home은 root, /home/이름은 그 사용자, 최상위의 나머지는 owner, 그 아래는 부모를 따른다. 맥은 /home 대신 /Users를 쓴다. */
-  static build(tree, owner, mac = false) {
+   * 소유자 기본값: 시스템 폴더와 /home은 root, /home/이름은 그 사용자, 최상위의 나머지는 owner, 그 아래는 부모를 따른다. 맥은 /home 대신 /Users를 쓴다.
+   * 권한 기본값은 os(distro.js의 한 버전)가 새로 만들 때 끄는 권한(umask)을 따른다. */
+  static build(tree, owner, os = DISTROS.ubuntu24) {
+    const mac = !!os.mac;
     const fs = new Fs(new Map(), ROOT, mac);
     const now = Date.now();
     const homes = mac ? 'Users' : 'home';
@@ -73,7 +75,7 @@ class Fs {
       const node = {
         ino, up: parent ? parent.ino : ino, name, dir, own,
         grp: meta.grp || (!mac ? own : own === 'root' ? 'wheel' : 'staff'),
-        mode: meta.mode ?? (dir ? 0o775 : 0o664) - (own === 'root' || mac ? 0o020 : 0),
+        mode: meta.mode ?? (dir ? 0o777 : 0o666) & ~(own === 'root' ? 0o022 : os.umask),
         mtime: now - (meta.ago ?? 2) * DAY,
       };
       fs.nodes.set(ino, node);

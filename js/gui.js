@@ -1,9 +1,9 @@
 'use strict';
 /* 창 모양과 파일 화면
- *   기초     Ubuntu 바탕화면의 터미널 창 + 따로 떨어진 Windows 탐색기와 메모장
- *   맥       macOS 바탕화면의 터미널 창 + 따로 떨어진 Finder와 텍스트 편집기. 기초의 자유 실습에서 고를 수 있다
+ *   기초     리눅스 바탕화면의 터미널 창 + 따로 떨어진 Windows 탐색기와 메모장
+ *            맥에서는 맥 바탕화면의 터미널 창 + 따로 떨어진 Finder와 텍스트 편집기
  *   개발환경의 VS Code 창(프로젝트 탐색기 + 편집기 + 터미널)
- *   운영환경의 MobaXterm 창(서버 탭 + 원격 파일 목록 + 터미널)
+ *   운영환경의 MobaXterm 창(서버 탭 + 원격 파일 목록 + 터미널). 맥에서는 맥의 터미널 모양이다
  *
  * 화면은 view만 읽어서 그린다. 파일을 바꾸는 일은 오직 터미널의 명령만 한다.
  * view = { a 명령 전 상태, b 명령 후 상태, acts 명령이 한 일, name 명령 이름 }  상태 = { fs, cwd, host, user } */
@@ -202,11 +202,12 @@ class MacFrame {
   }
 }
 
-/* ── Ubuntu 바탕화면과 GNOME 터미널 ───────────────────────── */
+/* ── 리눅스 바탕화면과 GNOME 터미널 ─────────────────────────
+ * 왼쪽의 독과 보라색 터미널은 우분투만의 모습이다. 나머지는 GNOME의 기본 모습에 저마다의 색만 입힌다. */
 
-class UbuntuFrame {
-  constructor() {
-    this.el = el(`<section class="os ubuntu" aria-label="리눅스 터미널">
+class LinuxFrame {
+  constructor({ kind, name, tint }) {
+    this.el = el(`<section class="os ${kind === 'Ubuntu' ? 'ubuntu' : 'ubuntu gnome'}" style="--c:${tint}" aria-label="${name} 터미널">
       <div class="u-top"><span class="u-ws"><i></i><i></i></span><time></time><span class="u-tray">${icon('wifi', 14)}${icon('sound', 14)}${icon('power', 14)}</span></div>
       <div class="u-desk">
         <div class="u-dock" aria-hidden="true"><span class="fx"></span><span class="nau">${art('folder', 24)}</span><span class="trm on">&gt;_</span><span class="set">${icon('gear', 20)}</span><span class="app">${'<i></i>'.repeat(9)}</span></div>
@@ -232,20 +233,20 @@ const paintCode = (line, name) => (extOf(name) === 'md' && /^#/.test(line) ? `<i
   (m, note, text, word) => `<i class="${note ? 'cm' : text ? 'st' : word ? 'kw' : 'nu'}">${m}</i>`));
 
 class CodeFrame {
-  constructor({ root, base }) {
-    Object.assign(this, { root, base, open: new Set([root]), file: null });
+  constructor({ root, base, mac }) {
+    Object.assign(this, { root, base, mac, open: new Set([root]), file: null });
     const bar = ['files', 'search', 'branch', 'debug', 'blocks'].map((n, i) => `<span class="${i ? '' : 'on'}">${icon(n, 22)}</span>`).join('');
-    this.el = el(`<section class="os code" aria-label="VS Code 창">
-      <div class="c-title"><span class="c-logo">${icon('screen', 15)}</span><span class="c-menu">${['파일', '편집', '선택 영역', '보기', '이동', '실행', '터미널', '도움말'].map((m) => `<span>${m}</span>`).join('')}</span><span class="c-cmd">${icon('search', 12)}<b></b></span><span class="c-ctl">${icon('panel')}${icon('min')}${icon('max', 13)}${icon('x')}</span></div>
+    this.el = el(`<section class="os code ${mac ? 'apple' : ''}" aria-label="VS Code 창">
+      <div class="c-title">${mac ? LIGHTS : ''}<span class="c-logo">${icon('screen', 15)}</span><span class="c-menu">${['파일', '편집', '선택 영역', '보기', '이동', '실행', '터미널', '도움말'].map((m) => `<span>${m}</span>`).join('')}</span><span class="c-cmd">${icon('search', 12)}<b></b></span><span class="c-ctl">${icon('panel')}${icon('min')}${icon('max', 13)}${icon('x')}</span></div>
       <div class="c-body">
         <div class="c-act" aria-hidden="true">${bar}<b></b><span>${icon('user', 22)}</span><span>${icon('gear', 22)}</span></div>
         <aside class="c-side" aria-label="프로젝트 탐색기"><p>탐색기<em>···</em></p><div class="c-tree"></div></aside>
         <div class="c-main">
           <div class="c-edit"><div class="c-tabs"></div><div class="c-crumb"></div><pre class="c-code"></pre></div>
-          <div class="c-panel"><div class="c-ptabs"><span>문제</span><span>출력</span><span>디버그 콘솔</span><span class="on">터미널</span><b></b><em>${icon('screen', 13)} bash</em>${icon('plus', 14)}${icon('split', 14)}${icon('trash', 14)}</div><div class="slot"></div></div>
+          <div class="c-panel"><div class="c-ptabs"><span>문제</span><span>출력</span><span>디버그 콘솔</span><span class="on">터미널</span><b></b><em>${icon('screen', 13)} ${mac ? 'zsh' : 'bash'}</em>${icon('plus', 14)}${icon('split', 14)}${icon('trash', 14)}</div><div class="slot"></div></div>
         </div>
       </div>
-      <div class="c-status"><span class="c-ssh">${icon('net', 12)} SSH: <b></b></span><span>${icon('branch', 12)} main</span><b></b><span>UTF-8</span><span>LF</span><span class="c-lang"></span></div>
+      <div class="c-status"><span class="c-ssh" ${mac ? 'hidden' : ''}>${icon('net', 12)} SSH: <b></b></span><span>${icon('branch', 12)} main</span><b></b><span>UTF-8</span><span>LF</span><span class="c-lang"></span></div>
     </section>`);
     $('.c-tree', this.el).addEventListener('click', (e) => {
       const row = e.target.closest('[data-p]');
@@ -281,7 +282,7 @@ class CodeFrame {
     const { fs, host } = this.now;
     const rows = [];
     const visit = (dir, depth) => {
-      const kids = fs.list(fs.at(dir)).filter((n) => !['.bashrc', '.profile'].includes(n.name)).sort((x, y) => y.dir - x.dir);
+      const kids = fs.list(fs.at(dir)).filter((n) => !['.bashrc', '.profile', '.bash_profile', '.zshrc'].includes(n.name)).sort((x, y) => y.dir - x.dir);
       for (const n of kids) {
         const p = joinOf(dir, n.name);
         const old = this.base.at(p);
@@ -292,9 +293,9 @@ class CodeFrame {
       }
     };
     if (fs.at(this.root)?.dir) visit(this.root, 0);
-    const title = nameOf(this.root);
-    $('.c-tree', this.el).innerHTML = `<div class="c-root">${icon('down', 14)}${esc(title)} [SSH: ${esc(host)}]</div>${rows.join('')}`;
-    $('.c-cmd b', this.el).textContent = `${title} [SSH: ${host}]`;
+    const title = `${nameOf(this.root)}${this.mac ? '' : ` [SSH: ${host}]`}`; // 맥에서는 내 컴퓨터의 프로젝트를 연다
+    $('.c-tree', this.el).innerHTML = `<div class="c-root">${icon('down', 14)}${esc(title)}</div>${rows.join('')}`;
+    $('.c-cmd b', this.el).textContent = title;
     $('.c-ssh b', this.el).textContent = host;
 
     const node = this.file && fs.at(this.file);
@@ -308,14 +309,15 @@ class CodeFrame {
 
 /* ── MobaXterm ───────────────────────────────────────────── */
 
-const SERVER = { prod: '운영 서버', dev: '개발 서버', test: '테스트 서버' };
+const SERVER = { prod: '운영 서버', dev: '개발 서버', test: '테스트 서버', MacBook: '내 맥' };
 const serverOf = (host) => /^[a-z]*/i.exec(host)[0];
 
 class MobaFrame {
-  constructor({ tabs, onTab }) {
+  constructor({ tabs, onTab, mac }) {
+    this.mac = mac;
     const big = [['pc', 'Session'], ['server', 'Servers'], ['gear', 'Tools'], ['screen', 'View'], ['split', 'Split'], ['key', 'Tunneling'], ['blocks', 'Packages'], ['bulb', 'Help']];
-    this.el = el(`<section class="os moba" aria-label="MobaXterm 창">
-      <div class="m-title"><span class="m-logo">${icon('screen', 13)}</span><b></b><span class="m-ctl">${icon('min')}${icon('max', 13)}${icon('x')}</span></div>
+    this.el = el(`<section class="os moba ${mac ? 'apple' : ''}" aria-label="${mac ? '맥 터미널' : 'MobaXterm 창'}">
+      <div class="m-title">${mac ? LIGHTS : ''}<span class="m-logo">${icon('screen', 13)}</span><b></b><span class="m-ctl">${icon('min')}${icon('max', 13)}${icon('x')}</span></div>
       <div class="m-menu">${['Terminal', 'Sessions', 'View', 'X server', 'Tools', 'Settings', 'Macros', 'Help'].map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="m-tools">${big.map(([i, t]) => `<span>${icon(i, 20)}<em>${t}</em></span>`).join('')}</div>
       <div class="m-body">
@@ -330,7 +332,7 @@ class MobaFrame {
         <div class="m-main"><div class="m-tabs" role="tablist"></div><div class="slot"></div></div>
       </div>
     </section>`);
-    $('.m-tabs', this.el).innerHTML = tabs.map((host, i) => `<button role="tab" class="${serverOf(host)}" data-i="${i}"><i></i><span>${i + 2}. </span><b>${host}</b></button>`).join('');
+    $('.m-tabs', this.el).innerHTML = tabs.map((host, i) => `<button role="tab" class="${serverOf(host)}" data-i="${i}"><i></i><span>${i + 2}. </span><b></b></button>`).join('');
     $('.m-tabs', this.el).addEventListener('click', (e) => { const t = e.target.closest('button'); if (t) onTab(Number(t.dataset.i)); });
   }
   attach(terms) { this.terms = terms; $('.slot', this.el).append(...terms.map((t) => t.el)); }
@@ -342,10 +344,10 @@ class MobaFrame {
       const host = world.tabs[i].stack.at(-1).host;
       t.className = serverOf(host);
       t.setAttribute('aria-selected', i === tab);
-      $('b', t).textContent = host;
+      $('b', t).textContent = osOf(world.hosts[host]).mac ? SERVER.MacBook : host;
       if (i === tab) t.parentElement.scrollLeft = t.offsetLeft - 30; // 탭이 다 들어가지 않을 때도 지금 서버는 보이게
     });
-    $('.m-title b', this.el).textContent = `${b.host} (${b.user})`;
+    $('.m-title b', this.el).textContent = !this.mac ? `${b.host} (${b.user})` : b.fs.mac ? `${nameOf(b.cwd)} — -zsh` : `${b.user} — ssh ${b.host}`;
     $('.m-path', this.el).textContent = b.cwd === '/' ? '/' : b.cwd + '/';
     const same = a.host === b.host && a.cwd === b.cwd;
     const who = Shell.who(world);

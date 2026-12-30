@@ -3,13 +3,7 @@
  * 맥은 리눅스가 아니다. 셸은 bash 대신 zsh를, 명령은 GNU 대신 BSD 계열을 쓴다.
  * 하는 일이 다른 곳은 셸과 명령 안에서 mac인지 보고 나누고, 여기에는 문장과 해설만 모아 둔다.
  *
- * 오류는 실행 기록(trace)에 리눅스 문장 그대로 남긴다. 해설과 모션그래픽이 그 문장을 읽기 때문이다.
- * 화면이나 파일로 나갈 때만 macErr()가 맥의 문장으로 바꾼다. 문장은 애플이 공개한 명령과 zsh의 소스를 보고 적었다. */
-
-const LINUX_ONLY = 'apt apt-get dpkg yum dnf snap systemctl service journalctl free vmstat ss ip useradd usermod groupadd tree watch wget tac'.split(' ');
-const MAC_ONLY = 'open sw_vers pbcopy pbpaste defaults diskutil launchctl'.split(' ');
-/* 이 실습에서는 지원하지 않지만 실제 컴퓨터에는 있는 명령인가 */
-const isReal = (name, mac) => (mac ? MAC_ONLY.includes(name) || (REAL_CMDS.includes(name) && !LINUX_ONLY.includes(name)) : REAL_CMDS.includes(name));
+ * 문장은 애플이 공개한 명령과 zsh의 소스를 보고 적었다. 실행 기록에 남은 기준 문장을 언제 바꾸는지는 distro.js에 적어 두었다. */
 
 const GNU_LIKE = ['grep', 'sort'];         // 맥에서도 이름 뒤의 옵션과 --로 시작하는 긴 옵션을 읽는 명령
 const SAYS_INVALID = ['ls', 'du', ...GNU_LIKE]; // 틀린 옵션을 illegal이 아니라 invalid라고 말하는 명령
@@ -33,7 +27,7 @@ const MAC_USAGE = {
 };
 const withUsage = (s, name) => [s, MAC_USAGE[name]].filter(Boolean).join('\n');
 
-/* [리눅스 문장, 맥 문장]. 위에서부터 처음 맞는 것 하나만 쓴다. 빈 글이면 맥은 아무 말도 하지 않는다는 뜻이다. */
+/* [기준 문장, 맥 문장] */
 const MAC_SAYS = [
   // zsh
   [/^zsh: (.+): command not found$/, 'zsh: command not found: $1'],
@@ -96,17 +90,6 @@ const MAC_SAYS = [
   [/^rm: remove write-protected .+ '(.+)'\? $/, (m, c) => { const n = c.fs.get(c.fs.walk(m[1], c.s.cwd, c.who).ino); return `override ${modeText(n).slice(1)}  ${n.own}/${n.grp} for ${m[1]}? `; }],
   [/^rm: remove .+ '(.+)'\? $/, 'remove $1? '],
 ];
-function macErr(text, c) {
-  const end = text.endsWith('\n') ? '\n' : '';
-  const s = end ? text.slice(0, -1) : text;
-  for (const [re, to] of MAC_SAYS) {
-    const m = re.exec(s);
-    if (!m) continue;
-    const said = typeof to === 'string' ? s.replace(re, to) : to(m, c);
-    return said && said + end;
-  }
-  return text;
-}
 
 /* ── 해설 ────────────────────────────────────────────────── */
 
@@ -121,8 +104,10 @@ function optionsFirst(t) {
 /* 맥이라서 리눅스와 달라진 일이 있으면 그 까닭: [ok | info | bad, 제목, 글] */
 function macCoach(t) {
   if (t.code === 127 && t.name === '#') return ['bad', '`#` 뒤의 글도 명령으로 읽었어요', '맥의 셸(zsh)은 직접 입력한 줄에서 `#` 뒤를 메모로 보지 않아요. 복사해 온 명령이라면 `#`부터 끝까지 지우고 실행하세요.'];
-  if (t.code === 127 && ALIAS[t.name]) return ['bad', '맥에는 없는 줄임말이에요', `우분투는 \`${t.name}\`에 ${josa(ALIAS[t.name], '을', '를')} 미리 이어 두었지만, 맥은 그렇지 않아요. \`${ALIAS[t.name]}\`라고 그대로 적으면 어디서나 통해요.`];
-  if (t.code === 127 && LINUX_ONLY.includes(t.name)) return ['bad', '리눅스에만 있는 명령이에요', `맥에는 ${josa(t.name, '이', '가')} 들어 있지 않아요. 환경마다 쓸 수 있는 명령이 다르니, 안내를 따라 할 때는 어느 환경의 설명인지 먼저 확인하세요.`];
+  const lost = unknownName(t);
+  if (aliasOf(lost)) return ['bad', '맥에는 없는 줄임말이에요', `우분투는 \`${lost}\`에 ${josa(ALIAS[lost], '을', '를')} 미리 이어 두었지만, 맥은 그렇지 않아요. \`${ALIAS[lost]}\`라고 그대로 적으면 어디서나 통해요.`];
+  if (lost === 'brew') return ['bad', '따로 설치해야 쓸 수 있어요', '`brew`는 맥에서 프로그램을 설치할 때 많이 쓰는 Homebrew의 명령이에요. 맥에 처음부터 들어 있지는 않아서 먼저 설치해야 해요.'];
+  if (LINUX_ONLY.includes(lost)) return ['bad', '리눅스에만 있는 명령이에요', `맥에는 ${josa(lost, '이', '가')} 들어 있지 않아요. 환경마다 쓸 수 있는 명령이 다르니, 안내를 따라 할 때는 어느 환경의 설명인지 먼저 확인하세요.`];
   if (t.name === 'exit' && !t.acts.length) return ['ok', '셸을 끝냈어요', '실제 맥에서는 이 창에 더 입력할 수 없어요. 새 창을 열면 홈 폴더에서 다시 시작해요.'];
   if (t.name === 'ssh' && !t.code) return ['ok', `${t.acts[0].to}에 접속했어요`, '맥에서 접속했지만 이제부터는 이 서버의 리눅스 문법을 써요. `uname`으로 확인해 보세요. `exit`를 입력하면 맥으로 돌아가요.'];
   const late = t.walks.find((w) => w.err && /^-./.test(w.path));

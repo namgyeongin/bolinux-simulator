@@ -102,11 +102,11 @@ function pathNote(p) {
 const optionNote = (word, opt, value) => (!opt ? '**모르는 옵션**이에요. 철자와 대소문자를 확인해 보세요.'
   : `**옵션**이에요. ${opt.note}${opt.val && value !== undefined ? `. 뒤에 붙인 값: \`${value}\`` : ''}${opt.runs || word === '--help' ? '' : '. 이 실습에서는 실행되지 않아요'}.`);
 
-/* mac이면 우분투가 만들어 둔 별명(ll 등)을 모르는 이름으로 본다. */
-function lineWords(line, mac) {
+/* os는 이 줄을 입력한 환경이다. 그곳에 없는 별명(ll 등)은 모르는 이름으로 본다. */
+function lineWords(line, os = DISTROS.ubuntu24) {
   let at = 0;
   let cmd = '';
-  return anatomy(line, mac).flatMap(({ raw, kind, note, opts }) => {
+  return anatomy(line, os).flatMap(({ raw, kind, note, opts }) => {
     const from = line.indexOf(raw, at);
     if (from < 0) return []; // echo의 글자처럼 띄어쓰기를 줄여 둔 조각
     at = from + raw.length;
@@ -114,7 +114,7 @@ function lineWords(line, mac) {
     if (kind === 'op') text = SIGN[raw] || note;
     if (kind === 'cmd') {
       cmd = raw;
-      const full = (!mac && ALIAS[raw]) || raw;
+      const full = aliasOf(raw, os) || raw;
       const real = full.split(' ')[0];
       const { gist, alias } = CMDS[real] || {};
       text = gist ? `${ORIGIN[real] ? `*${ORIGIN[real]}*에서 온 이름이에요. ` : ''}${real !== raw || alias ? `\`${full}\`의 별명이에요. ` : ''}${gist}`
@@ -147,7 +147,7 @@ const LEVEL = {
   ERROR: '무언가 실패했다는 **오류** 기록이에요. 원인을 찾을 때 가장 먼저 봐요.',
 };
 
-/* 오류 문장에 자주 나오는 영어. 긴 것부터 적는다. 대소문자는 가리지 않는다. 뒤쪽은 맥에서 나오는 말이다. */
+/* 오류 문장에 자주 나오는 영어. 긴 것부터 적는다. 대소문자는 가리지 않는다. 뒤쪽은 맥과 일부 리눅스에서 나오는 말이다. */
 const ERROR_KO = {
   'No such file or directory': '**그런 이름의 파일이나 폴더가 없다**는 뜻이에요.', 'Permission denied': '**권한이 없어서 막혔다**는 뜻이에요. 고장이 아니에요.',
   'Operation not permitted': '**이 계정으로는 할 수 없는 일**이라는 뜻이에요.', 'command not found': '**그런 이름의 명령이 없다**는 뜻이에요. 철자를 확인해 보세요.',
@@ -156,21 +156,25 @@ const ERROR_KO = {
   'cannot access': '그곳에 접근할 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot stat': '그 이름의 정보를 읽을 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot remove': '지울 수 없다는 뜻이에요. 이유는 뒤에 나와요.',
   'cannot create directory': '폴더를 만들 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot open': '파일을 열 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'changing permissions of': '권한을 바꾸려던 중이었다는 뜻이에요.',
   '-r not specified; omitting directory': '`-r`을 붙이지 않아서 **폴더를 건너뛰었다**는 뜻이에요.', 'missing destination file operand after': '**도착할 곳을 적지 않았다**는 뜻이에요.', 'missing file operand': '**다룰 파일을 적지 않았다**는 뜻이에요.', 'missing operand': '**대상을 적지 않았다**는 뜻이에요.',
-  'invalid option': '**그런 옵션은 없다**는 뜻이에요.', 'invalid mode': '**권한을 잘못 적었다**는 뜻이에요.', 'too many arguments': '**적은 것이 너무 많다**는 뜻이에요.', 'for more information': '더 알고 싶으면 앞에 적힌 `--help` 명령을 입력해 보라는 안내예요.',
+  'invalid option': '**그런 옵션은 없다**는 뜻이에요.', 'invalid mode': '**권한을 잘못 적었다**는 뜻이에요.', 'too many arguments': '**적은 것이 너무 많다**는 뜻이에요.', 'for more information': '더 알고 싶으면 명령 뒤에 `--help`를 붙여 보라는 안내예요.',
   'illegal option': '**그런 옵션은 없다**는 뜻이에요.', 'unrecognized option': '**모르는 옵션**이라는 뜻이에요.', 'no matches found': '**맞는 이름이 하나도 없다**는 뜻이에요. 그래서 명령을 실행하지 않았어요.',
   'Connection refused': '**그 포트로는 접속을 받지 않는다**는 뜻이에요.', 'unknown user': '**그런 계정이 없다**는 뜻이에요.', 'invalid number': '**숫자를 잘못 적었다**는 뜻이에요.', 'invalid context length argument': '**줄 수를 잘못 적었다**는 뜻이에요.', 'invalid field specification': '**칸 번호를 잘못 적었다**는 뜻이에요.',
   'cannot both summarize and show all entries': '`-s`와 `-a`는 **함께 쓸 수 없다**는 뜻이에요.', 'cannot print': '이 옵션만으로는 출력할 수 없다는 뜻이에요.', 'Expected a positive decimal integer argument': '**0보다 크거나 같은 숫자를 적어야 한다**는 뜻이에요.',
   'not copied': '**복사하지 않았다**는 뜻이에요.', 'are identical': '**원본과 도착할 곳이 같다**는 뜻이에요.', 'does not exist': '**그런 폴더가 없다**는 뜻이에요.', 'Invalid argument': '**그렇게는 할 수 없다**는 뜻이에요.', rename: '옮기거나 이름을 바꾸려던 중이었다는 뜻이에요.',
   'Unable to change file mode on': '권한을 바꾸지 못했다는 뜻이에요. 이유는 뒤에 나와요.', 'Invalid file mode': '**권한을 잘못 적었다**는 뜻이에요.', 'unknown primary or operator': '**그런 조건은 없다**는 뜻이에요.', 'requires additional arguments': '**뒤에 값을 더 적어야 한다**는 뜻이에요.',
   'parse error near': '**이 근처에서 문장을 읽지 못했다**는 뜻이에요.', 'string not in pwd': '**이동할 곳을 두 개 적어서** 읽지 못했다는 뜻이에요.', 'sure you want to delete': '**정말 지울지** 물어보는 말이에요.', usage: '바르게 쓰는 방법을 알려 주는 줄이에요. 대괄호 안은 적지 않아도 돼요.',
+  'the following required arguments were not provided': '**꼭 적어야 하는 것이 빠졌다**는 뜻이에요. 빠진 것은 다음 줄에 나와요.', 'a value is required for': '이 옵션 뒤에 **값을 적어야 한다**는 뜻이에요.', 'unexpected argument': '**모르는 옵션**이라는 뜻이에요.', 'to pass': '`-`로 시작하는 이름을 다루려던 것이라면 앞에 `--`를 적으라는 안내예요.',
+  'cannot be used with': '**함께 쓸 수 없는 옵션**이라는 뜻이에요.', 'invalid digit found in string': '**숫자를 잘못 적었다**는 뜻이에요.', 'invalid operator': '**권한을 잘못 적었다**는 뜻이에요.', 'omitting directory': '**폴더를 건너뛰었다**는 뜻이에요.', 'is not in the sudoers file': '**관리자 권한을 쓸 수 있는 계정이 아니다**는 뜻이에요.',
+  'This incident will be reported': '이 일을 관리자에게 알린다는 뜻이에요. 기록에 남을 뿐이니 놀라지 않아도 돼요.', "I'm afraid I can't do that": '**이 계정으로는 할 수 없다**는 뜻이에요.', 'paths must precede expression': '**찾을 곳을 조건보다 먼저 적어야 한다**는 뜻이에요.',
 };
 
 /* 줄 전체의 모양으로 알아보는 출력: [어떤 명령일 때(없으면 언제나), 정규식, 묶음마다의 뜻] */
 const bitsOf = (s) => (s[0] === 'r' ? 4 : 0) + (s[1] === 'w' ? 2 : 0) + (/[xst]/.test(s[2]) ? 1 : 0);
 const LINES_KO = [
-  ['', /^([-dl])([-rwxsS]{3})([-rwxsS]{3})([-rwxtT]{3})[.+]? +(\d+) +(\S+) +(\S+) +(\S+) +(\w{3} +\d+ +[\d:]+) +(.+)$/, (m) => [
+  ['', /^([-dl])([-rwxsS]{3})([-rwxsS]{3})([-rwxtT]{3})(\.?) +(\d+) +(\S+) +(\S+) +(\S+) +(\w{3} +\d+ +[\d:]+) +(.+)$/, (m) => [
     `맨 앞 한 글자는 종류예요. ${m[1] === 'd' ? '`d`는 **폴더**(directory)예요.' : m[1] === 'l' ? '`l`은 다른 곳을 가리키는 **링크**예요.' : '`-`는 **파일**이에요.'}`,
-    `**소유자** ${m[6]}의 권한이에요: ${canList(bitsOf(m[2]))}`, `**그룹** ${m[7]}에 속한 사람들의 권한이에요: ${canList(bitsOf(m[3]))}`, `**그 외 모든 사람**의 권한이에요: ${canList(bitsOf(m[4]))}`,
+    `**소유자** ${m[7]}의 권한이에요: ${canList(bitsOf(m[2]))}`, `**그룹** ${m[8]}에 속한 사람들의 권한이에요: ${canList(bitsOf(m[3]))}`, `**그 외 모든 사람**의 권한이에요: ${canList(bitsOf(m[4]))}`,
+    '레드햇 계열의 리눅스에서 붙는 점이에요. SELinux라는 보안 기능이 이 파일도 지키고 있다는 표시예요. 권한 자체와는 상관없어요.',
     '이것을 가리키는 이름의 수(링크 수)예요. 지금은 신경 쓰지 않아도 돼요.', '**소유자**예요. 이것의 주인인 계정이에요.', '**그룹**이에요. 이 그룹에 속한 계정에는 가운데 세 글자의 권한이 적용돼요.',
     '**크기**예요. 단위가 없으면 바이트예요.', '**마지막으로 수정한 때**예요. 월, 일, 시각 순서예요.', m[1] === 'd' ? '**폴더 이름**이에요.' : '**파일 이름**이에요.']],
   ['ls', /^(total) (\S+)$/, (m, { mac }) => ['목록에 나온 것들이 디스크에서 차지하는 크기의 합이에요.', `크기의 합이에요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}. 파일 개수가 아니에요.`]],
@@ -178,12 +182,12 @@ const LINES_KO = [
   ['df', /^(\S+) +(\S+) +(\S+) +(\S+) +(\d+%) +(\/.*)$/, () => ['디스크(저장 장치)의 이름이에요.', '전체 크기예요.', '이미 쓴 크기예요.', '아직 쓸 수 있는 크기예요.', '쓴 비율이에요. 100%에 가까우면 위험해요.', '이 디스크가 연결된 폴더예요. 이 폴더에 저장하면 이 디스크를 써요.']],
   ['du', /^(\S+)\s+(.+)$/, (m) => ['이 폴더나 파일이 차지하는 크기예요. K, M, G로 갈수록 약 1000배씩 커요.', m[2] === 'total' ? '위에 나온 크기를 모두 더했다는 표시예요.' : '크기를 잰 곳이에요.']],
   ['uname', /^(Linux|Darwin) (\S+) (\d\S+) (.+?) ((?:x86_64|arm64).*)$/, () => ['운영체제의 이름이에요. `Linux`는 리눅스, `Darwin`은 맥이에요.', '컴퓨터 이름이에요.', '커널(운영체제의 중심 프로그램)의 버전이에요.', '커널을 만든 날과 만든 방식이에요.', 'CPU의 종류예요. `x86_64`는 인텔이나 AMD, `arm64`는 애플 실리콘 같은 ARM 계열이에요.']],
-  ['chmod', /^mode of '(.+)' (changed from|retained as) (\d{4}) \((\S+)\)(?: to (\d{4}) \((\S+)\))?$/, (m) => ['권한을 다룬 대상이에요.', m[5] ? '권한이 바뀌었다는 뜻이에요. 앞이 원래 권한, 뒤가 새 권한이에요.' : '이미 같은 권한이라 그대로 두었다는 뜻이에요.', '숫자로 적은 권한이에요.', '글자로 적은 권한이에요. 세 글자씩 소유자, 그룹, 그 외 사용자예요.', '숫자로 적은 새 권한이에요.', '글자로 적은 새 권한이에요.']],
-  ['chown', /^(?:changed )?((?:ownership|group) of) '(.+)' (?:(retained) as (\S+)|from (\S+) to (\S+))$/, () => ['소유자나 그룹을 다뤘다는 뜻이에요.', '소유자나 그룹을 바꾸려던 대상이에요.', '원래와 같아서 그대로 두었다는 뜻이에요.', '지금의 소유자나 그룹이에요.', '원래 소유자나 그룹이에요.', '새 소유자나 그룹이에요.']],
-  ['rmdir', /^(?:rmdir: )?(removing directory), '(.+)'$/, () => ['폴더를 지우려고 한다는 뜻이에요. 바로 뒤에 오류가 없으면 지운 거예요.', '지울 폴더예요.']],
+  ['chmod', /^mode of ['‘](.+)['’] (changed from|retained as) (\d{4}) \((\S+)\)(?: to (\d{4}) \((\S+)\))?$/, (m) => ['권한을 다룬 대상이에요.', m[5] ? '권한이 바뀌었다는 뜻이에요. 앞이 원래 권한, 뒤가 새 권한이에요.' : '이미 같은 권한이라 그대로 두었다는 뜻이에요.', '숫자로 적은 권한이에요.', '글자로 적은 권한이에요. 세 글자씩 소유자, 그룹, 그 외 사용자예요.', '숫자로 적은 새 권한이에요.', '글자로 적은 새 권한이에요.']],
+  ['chown', /^(?:changed )?((?:ownership|group) of) ['‘](.+)['’] (?:(retained) as (\S+)|from (\S+) to (\S+))$/, () => ['소유자나 그룹을 다뤘다는 뜻이에요.', '소유자나 그룹을 바꾸려던 대상이에요.', '원래와 같아서 그대로 두었다는 뜻이에요.', '지금의 소유자나 그룹이에요.', '원래 소유자나 그룹이에요.', '새 소유자나 그룹이에요.']],
+  ['rmdir', /^(?:rmdir: )?(removing directory), ['‘](.+)['’]$/, () => ['폴더를 지우려고 한다는 뜻이에요. 바로 뒤에 오류가 없으면 지운 거예요.', '지울 폴더예요.']],
   ['', /^==> (.+) <==$/, () => ['어느 파일인지 알려 주는 제목이에요. 이 아래가 그 파일의 내용이에요.']],
   ['grep', /^(--)$/, () => ['떨어져 있는 묶음 사이를 나누는 표시예요. 이 사이의 줄은 건너뛰었어요.']],
-  ['id', /^(uid=\S+) (gid=\S+) (groups=.*)$/, () => ['내 계정의 번호와 이름이에요.', '기본 그룹의 번호와 이름이에요. 새로 만든 파일은 이 그룹에 속해요.', '내가 속한 모든 그룹이에요. 그룹 권한이 있는 파일을 함께 쓸 수 있어요.']],
+  ['id', /^(uid=\S+) (gid=\S+) (groups=\S+)(?: (context=\S+))?$/, () => ['내 계정의 번호와 이름이에요.', '기본 그룹의 번호와 이름이에요. 새로 만든 파일은 이 그룹에 속해요.', '내가 속한 모든 그룹이에요. 그룹 권한이 있는 파일을 함께 쓸 수 있어요.', '레드햇 계열의 리눅스에 있는 보안 기능(SELinux)이 이 계정을 부르는 이름표예요. 지금은 몰라도 괜찮아요.']],
   ['less', /^(~)$/, () => ['파일이 여기서 끝났다는 표시예요. 더 읽을 줄이 없어요.']],
   ['history', /^ *(\d+) +(.+)$/, () => ['몇 번째로 입력한 명령인지예요.', '그때 입력한 명령이에요. 방향키 ↑로 다시 불러올 수 있어요.']],
   ['wc', /^ *(\d+)(?: +(\d+) +(\d+))?(?: +(\S+))?$/, (m) => (m[2] ? ['줄 수예요.', '단어 수예요.', '바이트 수(크기)예요.', '센 파일이에요.'] : ['세어서 나온 개수예요. `-l`은 줄, `-w`는 단어, `-c`는 바이트, `-m`은 글자 수를 세고 `-L`은 가장 긴 줄의 길이를 재요.', '', '', '센 파일이에요.'])],
@@ -203,7 +207,7 @@ function sourceOf(res) {
       if (act.k === 'list') for (const n of act.names) names.set(n, !!pipe.b.fs.at(act.one && n === nameOf(act.path) ? act.path : joinOf(act.path, n))?.dir);
     }
   }
-  const mac = !!res && Shell.host(res.was).os === 'mac';
+  const mac = !!res && !!osOf(Shell.host(res.was)).mac;
   const used = (name, keys) => traces.some((t) => t.name === name && t.argv.slice(1).some((a) => /^-./.test(a) && splitOption(name, a, mac).some((x) => x.opt?.key && keys.includes(x.opt.key))));
   const grep = traces.findLast((t) => t.name === 'grep')?.acts.find((x) => x.k === 'lines');
   return { ahead: [used('ls', 'i') && '파일마다 붙은 **고유 번호**(inode)예요.', used('ls', 's') && `디스크에서 **차지하는 크기**예요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}.`].filter(Boolean),
@@ -229,8 +233,9 @@ function outWords(line, src, isError) {
       const at = line.toLowerCase().indexOf(en.toLowerCase());
       if (at >= 0 && !found.some((p) => p.from < at + en.length && p.to > at)) found.push({ from: at, to: at + en.length, word: line.slice(at, at + en.length), note });
     }
-    const who = match(line, /^(-?bash|zsh)(?=:)/, () => ['지금 쓰고 있는 셸의 이름이에요. 이 셸이 오류를 알려 줬어요.']) || match(line, /^(?!usage)([\w-]+)(?=:)/i, () => ['오류를 알려 준 명령이에요.']) || [];
-    const what = [...line.matchAll(/['‘"]([^'’"]+)['’"]|(?<=: )([^\s:]+)(?=:)|(?<=(?:directory|denied|found|pwd): )(\S+)$/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[1] || m[2] || m[3], note: CMDS[m[2]] ? '오류를 알려 준 명령이에요.' : '문제가 된 대상이에요. 철자와 대소문자, 위치를 확인해 보세요.' }))
+    const who = match(line, /^(-?bash|zsh)(?=:)/, () => ['지금 쓰고 있는 셸의 이름이에요. 이 셸이 오류를 알려 줬어요.']) || match(line, /^(?!usage|error)([\w-]+)(?=:)/i, () => ['오류를 알려 준 명령이에요.']) || match(line, /^(error)(?=:)/, () => ['**오류**라는 표시예요. 무엇이 잘못됐는지 뒤에 나와요.'])
+      || match(line, /^ {2}(<\S+)$/, () => ['꼭 적어야 하는데 빠진 것이에요.']) || match(line, /^(?: {7}|\t)(\S.*)$/, () => ['바르게 쓰는 방법이 이어지는 줄이에요. 대괄호 안은 적지 않아도 돼요.']) || [];
+    const what = [...line.matchAll(/['‘"]([^'’"]+)['’"]|(?<=: )([^\s:]+)(?=:)|(?<=(?:directory|denied|found|pwd): )(\S+)$/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[1] || m[2] || m[3], note: CMDS[m[2]] ? '오류를 알려 준 명령이에요.' : /^-- |--help$/.test(m[1]) ? '이렇게 적어 보라는 안내예요.' : '문제가 된 대상이에요. 철자와 대소문자, 위치를 확인해 보세요.' }))
       .filter((p) => !found.some((f) => f.from < p.to && f.to > p.from));
     return [...who, ...what, ...found].sort((a, b) => a.from - b.from);
   }

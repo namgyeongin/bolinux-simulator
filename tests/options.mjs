@@ -20,19 +20,19 @@ const SAME = [
 ];
 
 export default function testOptions({ app, check, world, pick }) {
-  const { COURSES, F, OPTIONS, Lesson, Shell, coach, lineWords, optionLine, optionsOf, outWords, sourceOf } = app;
+  const { DISTROS, F, OPTIONS, Lesson, Shell, coach, courseOn, lineWords, optionLine, optionsOf, outWords, sourceOf } = app;
   const plainOut = (r) => r.out.filter((o) => o.fd !== 'in').map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '');
 
   for (const mac of [false, true]) {
-    const { free } = COURSES.basic;
-    let start = Lesson.start(mac ? { ...COURSES.basic, ...free.mac } : COURSES.basic, mac ? { ...free, ...free.mac } : free, {});
+    const course = courseOn('basic', mac ? 'mac' : 'ubuntu24');
+    let start = Lesson.start(course, course.free, {});
     for (const line of ['echo "a b" > memo.txt', 'mkdir box', 'cd docs', 'cd ..']) start = Shell.run(start, line).world;
     for (const name of Object.keys(OPTIONS)) {
       for (const x of optionsOf(name, mac)) {
         const said = optionLine(name, x);
         const at = `${mac ? '맥 ' : ''}${said}`;
         for (const line of [said, ...(x.form ? [] : x.long.map((long) => optionLine(name, { ...x, key: undefined, long: [long] })))]) {
-          const words = lineWords(line, mac);
+          const words = lineWords(line, mac ? DISTROS.mac : undefined);
           check(`${at} · 긁으면 뜻이 나온다`, sound(line, words) && words.length > 1 && (x.form ? true : words.some((p) => p.note.includes(x.note))) || line, true);
         }
         const r = Shell.run(start, `${name === 'chown' ? 'sudo ' : ''}${said} ${x.form && /^ch/.test(name) ? 'memo.txt' : x.key === 'e' && name === 'grep' ? 'memo.txt' : TARGET[name] || ''}`.trim(), { hist: ['a', 'b'] });

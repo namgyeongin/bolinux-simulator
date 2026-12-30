@@ -208,7 +208,7 @@ function success(t, pipe) {
     }
     case 'chown': { const m = act('own'); return ['소유자 정보를 바꿨어요', `이제 소유자는 \`${m.b.own}\`, 그룹은 \`${m.b.grp}\`예요. 권한 글자는 그대로지만 누구에게 적용되는지가 달라졌어요.`]; }
     case 'whoami': case 'id': case 'groups': return ['계정을 확인했어요', t.sudo ? (t.sudo === 'root' ? '`sudo`로 실행하는 동안에는 관리자(root)로 일해요.' : `\`sudo -u\`로 실행하는 동안에는 \`${t.sudo}\` 계정으로 일해요.`) : '파일 권한은 이 계정과 그룹을 기준으로 판단해요.'];
-    case 'hostname': return ['서버 이름을 확인했어요', `지금 입력하는 명령은 모두 \`${pipe.b.host}\`에서 실행돼요.`];
+    case 'hostname': return [`${pipe.b.fs.mac ? '컴퓨터' : '서버'} 이름을 확인했어요`, `지금 입력하는 명령은 모두 \`${pipe.b.host}\`에서 실행돼요.`];
     case 'uname': if (t.argv.length > 1) return ['컴퓨터의 정보를 확인했어요', '운영체제 이름, 커널(운영체제의 중심 프로그램) 버전, CPU 종류처럼 옵션으로 고른 것이 차례로 나와요. 글자를 긁으면 뜻을 볼 수 있어요.'];
       return act('os').name === 'Linux' ? ['여기는 리눅스예요', '`Linux`라고 나오면 리눅스예요. 어떤 리눅스인지는 `cat /etc/os-release`로 볼 수 있어요.']
       : ['여기는 맥이에요', '`Darwin`은 맥 운영체제의 바탕이 되는 시스템의 이름이에요. 명령은 리눅스와 거의 같지만 옵션과 결과가 조금씩 달라요.'];
@@ -252,8 +252,8 @@ function coach(res) {
   if (!pipe) return null;
   const t = pipe.find((x) => x.code && x.err) || pipe.at(-1);
   if (t.help && !t.code) return say('info', [`\`${t.name}\`의 도움말이에요`, '쓰는 법만 보여줬고 명령은 실행하지 않았어요. 파일과 현재 위치는 그대로예요.']);
-  const mac = Shell.host(res.was).os === 'mac' && macCoach(t);
-  if (mac) return say(mac[0], mac.slice(1));
+  const own = distroCoach(t, osOf(Shell.host(res.was)));
+  if (own) return say(own[0], own.slice(1));
   if (t.code && t.err) {
     const [title, text] = failure(t, pipe);
     return say('bad', [title, text.trimEnd() + errWent(t)]);
@@ -271,7 +271,7 @@ function coach(res) {
 }
 
 /* 명령 해부: 한 줄을 조각으로 나누고 조각마다 뜻을 붙인다.
- * anatomy(line, mac) → [{ raw, kind: 'cmd' | 'opt' | 'val' | 'arg' | 'op', note, opts 옵션이면 splitOption()이 나눈 것 }] */
+ * anatomy(line, os) → [{ raw, kind: 'cmd' | 'opt' | 'val' | 'arg' | 'op', note, opts 옵션이면 splitOption()이 나눈 것 }] */
 const OP_NOTE = { '|': '다음 명령으로', '>': '파일에 새로 쓰기', '>>': '파일 끝에 덧붙이기', '<': '파일에서 읽기', '2>': '오류만 파일로', '2>>': '오류만 덧붙이기', '&>': '모두 파일로', '2>&1': '오류도 함께', '&&': '성공하면 이어서', '||': '실패하면 대신', ';': '끝나면 이어서' };
 
 /* 옵션에 넣은 값의 뜻: tail -n 5의 5는 '5줄'. 앞에서부터 처음 맞는 것을 쓴다. */
@@ -307,7 +307,8 @@ function sortWords(name, words, mac) {
   });
 }
 
-function anatomy(line, mac) {
+function anatomy(line, os = DISTROS.ubuntu24) {
+  const { mac } = os;
   let list;
   try { list = parse(lex(line)); } catch { return []; }
   const out = [];
@@ -331,7 +332,7 @@ function anatomy(line, mac) {
       }
       const [first, ...rest] = words;
       if (first) {
-        const name = (!mac && ALIAS[first.text] || first.text).split(' ')[0];
+        const name = (aliasOf(first.text, os) || first.text).split(' ')[0];
         const spec = CMDS[name] || {};
         add(first.raw, 'cmd', spec.ko || (first.text.includes('/') ? '이 파일을 실행' : '모르는 명령'));
         const marked = CMDS[name] ? sortWords(name, rest, mac) : rest;

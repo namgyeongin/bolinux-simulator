@@ -81,7 +81,7 @@ class Terminal {
   /* ── 출력 ──
    * 긁은 글자의 뜻을 찾을 수 있게 프롬프트(ps), 입력한 줄(in), 출력(out)을 나누어 담는다. */
   put(html) { this.live.insertAdjacentHTML('beforebegin', html); }
-  keep(value, end = '') { this.put(`<span class="ps">${this.prompt()}</span><span class="${this.mode === 'stdin' ? '' : 'in'}">${esc(value)}</span>${end}\n`); }
+  keep(value, end = '') { this.put(`<span class="ps">${this.prompt()}</span><span class="${this.mode === 'stdin' ? '' : 'in'}" data-os="${this.live.dataset.os}">${esc(value)}</span>${end}\n`); }
   print(fd, s) {
     if (fd === 'sim') return this.note(s);
     const lines = chunks(s);
@@ -118,10 +118,11 @@ class Terminal {
     this.at = this.hist.length;
     this.key.value = '';
     $('.ps', this.live).innerHTML = this.prompt();
+    this.live.dataset.os = osOf(Shell.host(this.host.world())).id; // 긁은 글자의 뜻은 그 줄을 입력한 환경에 맞춘다
     this.draw();
     this.el.scrollTop = this.el.scrollHeight;
   }
-  prompt() { return { line: this.host.prompt(), more: `${Shell.host(this.host.world()).os === 'mac' ? this.open : ''}&gt; ` }[this.mode] || ''; }
+  prompt() { return { line: this.host.prompt(), more: `${osOf(Shell.host(this.host.world())).mac ? this.open : ''}&gt; ` }[this.mode] || ''; }
 
   draw() {
     const { value, selectionStart: at } = this.key;

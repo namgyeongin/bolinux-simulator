@@ -1,5 +1,5 @@
 'use strict';
-/* 개발환경 실습: 개발 서버(dev01)에 VS Code로 접속해 코드를 만들고, 찾고, 실행하고, 정리한다. 구조 설명은 basic.js에 있다. */
+/* 개발환경 실습: 개발 서버(dev01)에 VS Code로 접속해 코드를 만들고, 찾고, 실행하고, 정리한다. 맥에서는 내 맥에 있는 프로젝트를 연다. 구조 설명은 basic.js에 있다. */
 
 const SHOP = {
   src: {
@@ -15,17 +15,19 @@ const SHOP = {
   'build.sh': F('#!/bin/bash\necho "build start"\nmkdir -p build\ncp src/app.py src/cart.py src/payment.py src/price.py build/\necho "build done"\n', { mode: 0o664 }),
 };
 const TEST_OUT = 'PASS test_total\nFAIL test_discount: expected 900, got 1000\nPASS test_pay\nFAIL test_refund: not implemented\n';
-const DEV = '/home/dev/shop';
-const lacking = (x, names, dir) => names.filter((n) => x.node(`/home/dev/coupon/${n}`)?.dir !== dir); // 뼈대에서 아직 빠진 것
+const DEV = '/home/dev/shop'; // 프로젝트가 있는 곳. 채점할 때는 IN으로 적는다
+const IN = '~/shop';
+const lacking = (x, names, dir) => names.filter((n) => x.node(`~/coupon/${n}`)?.dir !== dir); // 뼈대에서 아직 빠진 것
 
 COURSES.dev = {
-  name: '개발환경 실습', env: 'vscode', user: 'dev', root: DEV,
+  name: '개발환경 실습', env: 'vscode', os: 'ubuntu24', user: 'dev', root: DEV,
   card: {
     when: '서버에서 코드를 만든다면', color: '#2060e0', tags: ['VS Code', '개발 서버 dev01'],
     text: '개발 서버에 VS Code로 접속해 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.',
     show: ['ls', 'grep -rn TODO src', './build.sh'],
+    on: { mac: { when: '내 컴퓨터에서 코드를 만든다면', tags: ['VS Code', '{os}'], text: '맥에서 VS Code로 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.' } },
   },
-  hosts: { dev01: { bash: 'bash', users: { root: ['root'], dev: ['dev', 'sudo', 'team'], minsu: ['minsu', 'team'] } } },
+  hosts: (os) => ({ [os.mac ? os.host : 'dev01']: machine(os.id, { dev: ['admin', 'team'], minsu: ['team'] }) }),
   free: { cwd: DEV, home: { shop: { ...SHOP, 'build.sh': F(SHOP['build.sh'].$text, { mode: 0o775 }) } } },
   units: [
     {
@@ -36,13 +38,18 @@ COURSES.dev = {
           body: ['개발자는 리눅스에서 코드를 만들고, 찾고, 실행하고, 정리해요. 지금은 VS Code로 **개발 서버 `dev01`**에 접속해 `shop` 프로젝트를 열어 둔 상태예요.',
             '개발 환경은 실제 서비스와 떨어져 있어서 비교적 자유롭게 바꿔 볼 수 있어요. 그래도 비밀번호가 든 파일을 공개하거나 필요한 파일까지 지우는 실수는 여기서도 조심해야 해요.'],
           demo: 'ls -a',
+          on: { mac: {
+            title: '내 맥에서 개발하기',
+            body: ['맥을 쓰는 개발자도 터미널에서 코드를 만들고, 찾고, 실행하고, 정리해요. 지금은 VS Code로 **내 맥에 있는** `shop` 프로젝트를 열어 둔 상태예요.',
+              '내 컴퓨터는 실제 서비스와 떨어져 있어서 비교적 자유롭게 바꿔 볼 수 있어요. 그래도 비밀번호가 든 파일을 공개하거나 필요한 파일까지 지우는 실수는 여기서도 조심해야 해요. 만든 코드는 대부분 리눅스 서버에서 돌아가니, 서버와 다른 점도 함께 알아 두세요.'],
+          } },
         },
         {
           title: '견본으로 내 설정 만들기',
           why: '프로젝트를 처음 받으면 `.env.example`이라는 견본 설정만 들어 있어요. 견본은 모두가 함께 쓰는 파일이라 그대로 두고, 복사해서 내 설정 `.env`를 만들어요.',
           what: '`cp .env.example .env`를 입력하세요. 앞이 원본, 뒤가 새로 만들 이름이에요.',
           read: '출력은 없어요. 이름이 `.`으로 시작하는 파일은 평소에 숨겨져 있으니 `ls -a`로 확인하세요.',
-          cmd: 'cp .env.example .env', ok: (x) => x.has(DEV + '/.env') && x.has(DEV + '/.env.example'),
+          cmd: 'cp .env.example .env', ok: (x) => x.has(IN + '/.env') && x.has(IN + '/.env.example'),
         },
         {
           title: '새 서비스의 뼈대 만들기', cwd: '/home/dev', root: '/home/dev',
@@ -72,8 +79,8 @@ COURSES.dev = {
           title: '고치면 어디가 영향을 받을까요?',
           story: '`calc_discount` 함수를 고치려고 해요. 고치기 전에 **이 이름이 나오는 곳을 `src`와 `tests`에서 모두** 찾아, 파일 이름과 줄 번호까지 `usage.txt`에 저장하세요.',
           goals: [
-            { t: '`calc_discount`가 나오는 줄을 모두 `usage.txt`에 저장하기', ok: (x) => chunks(x.text(DEV + '/usage.txt') || '').length === 5 && ['cart.py', 'price.py', 'test_price.py'].every((f) => x.text(DEV + '/usage.txt').includes(f)), now: (x) => linesNow('usage.txt', x.text(DEV + '/usage.txt'), 5) },
-            { t: '줄마다 파일 이름과 줄 번호도 함께 남기기', ok: (x) => x.text(DEV + '/usage.txt') && chunks(x.text(DEV + '/usage.txt')).every((l) => /^\S+:\d+:/.test(l)), now: (x) => (x.text(DEV + '/usage.txt') ? '파일 이름이나 줄 번호가 없는 줄이 있어요' : '') },
+            { t: '`calc_discount`가 나오는 줄을 모두 `usage.txt`에 저장하기', ok: (x) => chunks(x.text(IN + '/usage.txt') || '').length === 5 && ['cart.py', 'price.py', 'test_price.py'].every((f) => x.text(IN + '/usage.txt').includes(f)), now: (x) => linesNow('usage.txt', x.text(IN + '/usage.txt'), 5) },
+            { t: '줄마다 파일 이름과 줄 번호도 함께 남기기', ok: (x) => x.text(IN + '/usage.txt') && chunks(x.text(IN + '/usage.txt')).every((l) => /^\S+:\d+:/.test(l)), now: (x) => (x.text(IN + '/usage.txt') ? '파일 이름이나 줄 번호가 없는 줄이 있어요' : '') },
           ],
           hints: ['찾아볼 폴더는 여러 개를 띄어서 적을 수 있어요.', '화면에 먼저 출력해 보고, 맞으면 끝에 `>`를 붙여 저장하세요.', '`grep -rn calc_discount src tests > usage.txt`를 입력하세요.'],
           answer: ['grep -rn calc_discount src tests', 'grep -rn calc_discount src tests > usage.txt'],
@@ -95,18 +102,18 @@ COURSES.dev = {
           title: '실행 권한 켜기',
           why: '글이 적힌 파일을 프로그램처럼 실행하려면 실행 권한이 필요해요.',
           what: '`chmod u+x build.sh`를 입력하세요. 소유자(u)에게 실행(x) 권한을 더한다(+)는 뜻이에요.',
-          read: '`ls -l build.sh`로 보면 `-rwxrw-r--`가 되어 있어요. 이제 `./build.sh`를 실행하면 `build` 폴더가 만들어져요.',
-          cmd: 'chmod u+x build.sh', ok: (x) => /[1357]/.test(x.mode(DEV + '/build.sh')?.[0]),
+          read: '`ls -l build.sh`로 보면 `-rwxrw-r--{selinux?.}`가 되어 있어요. 이제 `./build.sh`를 실행하면 `build` 폴더가 만들어져요.',
+          cmd: 'chmod u+x build.sh', ok: (x) => /[1357]/.test(x.mode(IN + '/build.sh')?.[0]),
         },
         {
           title: '비밀번호 파일 지키기',
           home: { shop: { ...SHOP, '.env': F('DB_HOST=dev-db\nDB_PASSWORD=example-1234\n', { mode: 0o664 }) } },
           story: '`.env`에는 데이터베이스 비밀번호가 들어 있어요. 두 가지를 해 주세요. **① 나만 읽고 쓸 수 있게** 권한을 바꾸고, **② `.gitignore` 맨 끝에 `.env`를 한 줄 추가**해서 코드 저장소에 올라가지 않게 하세요.',
           goals: [
-            { t: '`.env`를 나만 읽고 쓸 수 있게 하기', ok: (x) => x.mode(DEV + '/.env') === '600', now: (x) => permNow(x.node(DEV + '/.env')) },
-            { t: '`.gitignore` 맨 끝에 `.env` 한 줄 추가하기', ok: (x) => /(^|\n)\.env\n$/.test(x.text(DEV + '/.gitignore') || ''), now: (x) => endNow(x.text(DEV + '/.gitignore')) },
+            { t: '`.env`를 나만 읽고 쓸 수 있게 하기', ok: (x) => x.mode(IN + '/.env') === '600', now: (x) => permNow(x.node(IN + '/.env')) },
+            { t: '`.gitignore` 맨 끝에 `.env` 한 줄 추가하기', ok: (x) => /(^|\n)\.env\n$/.test(x.text(IN + '/.gitignore') || ''), now: (x) => endNow(x.text(IN + '/.gitignore')) },
           ],
-          rules: [{ t: '`.gitignore`에 원래 있던 내용은 그대로 두기', ok: (x) => (x.text(DEV + '/.gitignore') || '').startsWith('build/\n*.log\n'), now: () => `원래 있던 내용이 사라졌어요. ${UNDO}` }],
+          rules: [{ t: '`.gitignore`에 원래 있던 내용은 그대로 두기', ok: (x) => (x.text(IN + '/.gitignore') || '').startsWith('build/\n*.log\n'), now: () => `원래 있던 내용이 사라졌어요. ${UNDO}` }],
           hints: ['읽기 4와 쓰기 2를 더한 숫자를 소유자 칸에만 쓰세요.', '원래 내용을 지우지 않고 덧붙이는 기호는 꺾쇠 두 개예요.', '`chmod 600 .env`와 `echo ".env" >> .gitignore`를 입력하세요.'],
           answer: ['chmod 600 .env', 'echo ".env" >> .gitignore', 'cat .gitignore'],
           after: '비밀번호가 저장소에 한 번 올라가면 지워도 기록에 남아요. 올리기 전에 막는 것이 가장 쉬워요.',
@@ -126,8 +133,8 @@ COURSES.dev = {
         {
           title: 'build 폴더만 지우기',
           story: '다시 빌드하려고 해요. 예전 결과물이 든 **`build` 폴더만** 지우세요. 이름이 비슷한 `build.sh`와 `build-notes.md`는 꼭 남아 있어야 해요.',
-          goals: [{ t: '`build` 폴더 지우기', ok: (x) => !x.has(DEV + '/build'), now: () => '`build` 폴더가 아직 있어요' }],
-          rules: [{ t: '`build.sh`와 `build-notes.md`는 그대로 두기', ok: (x) => x.has(DEV + '/build.sh') && x.has(DEV + '/build-notes.md'), now: () => `필요한 파일까지 사라졌어요. ${UNDO}` }],
+          goals: [{ t: '`build` 폴더 지우기', ok: (x) => !x.has(IN + '/build'), now: () => '`build` 폴더가 아직 있어요' }],
+          rules: [{ t: '`build.sh`와 `build-notes.md`는 그대로 두기', ok: (x) => x.has(IN + '/build.sh') && x.has(IN + '/build-notes.md'), now: () => `필요한 파일까지 사라졌어요. ${UNDO}` }],
           hints: ['폴더를 지우려면 `rm`에 옵션이 필요해요.', '`*`를 쓰지 말고 이름을 정확히 적으세요.', '`rm -r build`를 입력하세요.'],
           answer: ['rm -r build', 'ls'],
           after: '별표 하나 때문에 스크립트와 문서까지 사라질 수 있었어요.',
@@ -142,9 +149,9 @@ COURSES.dev = {
         title: '실패한 테스트 찾아 전달하기', solo: true,
         story: '동료에게 프로젝트를 이어받았어요. **① `test.sh`를 실행할 수 있게** 만들고, **② 실행 결과를 `logs/test.log`에 저장**한 다음, **③ `FAIL`이 들어 있는 줄만 `fail.txt`로** 뽑아 주세요. `logs` 폴더는 아직 없어요.',
         goals: [
-          { t: '`test.sh`를 실행할 수 있게 만들기', ok: (x) => /[1357]/.test(x.mode(DEV + '/test.sh')?.[0]), now: (x) => permNow(x.node(DEV + '/test.sh')) },
-          { t: '`test.sh`의 실행 결과를 `logs/test.log`에 저장하기', ok: (x) => x.text(DEV + '/logs/test.log') === TEST_OUT, now: (x) => (x.has(DEV + '/logs') ? linesNow('logs/test.log', x.text(DEV + '/logs/test.log'), 4) : '`logs` 폴더가 아직 없어요') },
-          { t: '`FAIL`이 있는 줄만 `fail.txt`에 저장하기', ok: (x) => x.text(DEV + '/fail.txt') === TEST_OUT.split('\n').filter((l) => /FAIL/.test(l)).join('\n') + '\n', now: (x) => linesNow('fail.txt', x.text(DEV + '/fail.txt'), 2) },
+          { t: '`test.sh`를 실행할 수 있게 만들기', ok: (x) => /[1357]/.test(x.mode(IN + '/test.sh')?.[0]), now: (x) => permNow(x.node(IN + '/test.sh')) },
+          { t: '`test.sh`의 실행 결과를 `logs/test.log`에 저장하기', ok: (x) => x.text(IN + '/logs/test.log') === TEST_OUT, now: (x) => (x.has(IN + '/logs') ? linesNow('logs/test.log', x.text(IN + '/logs/test.log'), 4) : '`logs` 폴더가 아직 없어요') },
+          { t: '`FAIL`이 있는 줄만 `fail.txt`에 저장하기', ok: (x) => x.text(IN + '/fail.txt') === TEST_OUT.split('\n').filter((l) => /FAIL/.test(l)).join('\n') + '\n', now: (x) => linesNow('fail.txt', x.text(IN + '/fail.txt'), 2) },
         ],
         hints: ['없는 폴더 안에는 파일을 저장할 수 없어요. 폴더부터 만드세요.', '`./test.sh > logs/test.log`처럼 스크립트의 출력도 파일로 보낼 수 있어요.', '`grep`으로 골라 `>`로 저장하세요.'],
         answer: ['chmod u+x test.sh', 'mkdir logs', './test.sh > logs/test.log', 'grep FAIL logs/test.log > fail.txt', 'cat fail.txt'],

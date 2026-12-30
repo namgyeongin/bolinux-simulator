@@ -1,17 +1,18 @@
 'use strict';
 /* 홈 화면, 실습 화면, 진행 기록
- * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습   #/basic/free/mac 맥에서 하는 자유 실습 */
+ * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습   #/basic/free/mac 환경(distro.js의 id)까지 정해서 여는 자유 실습 */
 
 /* 진행 기록과 화면 설정은 이 브라우저에만(localStorage), 보던 자리는 이 탭에만(sessionStorage) 저장한다.
  * 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
 const recall = (box) => { try { return JSON.parse(window[box].getItem('linux-cli-lab')) || {}; } catch { return {}; } };
 const keep = (box, data) => { try { window[box].setItem('linux-cli-lab', JSON.stringify(data)); } catch { /* 저장소를 쓸 수 없음 */ } };
-const store = { done: {}, motion: true, gui: true, guide: true, says: false, size: {}, last: '', ...recall('localStorage') };
+const store = { done: {}, os: '', motion: true, gui: true, guide: true, says: false, size: {}, last: '', ...recall('localStorage') };
+store.size.linux ||= store.size.ubuntu; // 예전에 저장한 이름
 const save = () => keep('localStorage', store);
 
 /* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
 const BRAND = ['보리눅스', '눈으로 보는 리눅스 시뮬레이터'];
-const GUI_LABEL = { ubuntu: 'Windows 화면', mac: 'Finder 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
+const GUI_LABEL = { linux: 'Windows 화면', mac: 'Finder 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
 const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
 /* 단계 번호: 7단원의 두 번째 단계는 7-2. 종합 미션처럼 번호가 없는 단원은 이름을 그대로 쓴다. */
@@ -33,14 +34,14 @@ const unitList = (id, now) => `<ol class="units">${COURSES[id].units.map((x, u) 
   return `<li><a href="${linkOf(id, u, all ? 0 : keys.findIndex((k) => !store.done[k]))}" class="${all ? 'done' : ''}" ${u === now ? 'aria-current="page" autofocus' : ''}><i>${all ? icon('check', 14) : badgeOf(x)}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small style="--p:${(n / keys.length) * 100}%" title="실습 ${keys.length}개 중 ${n}개 완료">${n}/${keys.length}</small></a></li>`;
 }).join('')}</ol>`;
 
-/* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)와 맥은 현재 폴더 이름만 보여준다. */
+/* 프롬프트: 우분투와 데비안은 전체 경로를, 레드햇 계열과 맥은 현재 폴더 이름만 보여준다. */
 function promptOf(w) {
   const { user, host } = Shell.sess(w);
-  const { os, bash } = Shell.host(w);
-  const cwd = tilde(Shell.cwd(w), Shell.home({ os }, user));
-  const end = user === 'root' ? '# ' : os === 'mac' ? '% ' : '$ ';
-  if (os === 'mac') return `${user}@${host} ${esc(/^\/[^/]+$/.test(cwd) ? cwd : nameOf(cwd))} ${end}`;
-  if (bash !== 'bash') return `[${user}@${host} ${esc(nameOf(cwd))}]${end}`;
+  const { mac, family } = osOf(Shell.host(w));
+  const cwd = tilde(Shell.cwd(w), Shell.home(Shell.host(w), user));
+  const end = user === 'root' ? '# ' : mac ? '% ' : '$ ';
+  if (mac) return `${user}@${host} ${esc(/^\/[^/]+$/.test(cwd) ? cwd : nameOf(cwd))} ${end}`;
+  if (family === 'rhel') return `[${user}@${host} ${esc(nameOf(cwd))}]${end}`;
   return `<b class="a1 a32">${user}@${host}</b>:<b class="a1 a34">${esc(cwd)}</b>${end}`;
 }
 
@@ -51,20 +52,57 @@ const safely = (work) => { try { return work(); } catch (e) { console.error(e); 
 const changed = (p, q) => JSON.stringify(p.tabs) !== JSON.stringify(q.tabs)
   || Object.keys(p.hosts).some((h) => p.hosts[h].fs.nodes.size !== q.hosts[h].fs.nodes.size || [...q.hosts[h].fs.nodes].some(([k, n]) => p.hosts[h].fs.nodes.get(k) !== n));
 
-const sshBanner = (host, user) => `<div class="m-hello"><p>• MobaXterm •</p><p>SSH session to <b>${user}@${host}</b></p><ul><li>Direct SSH<i>✓</i></li><li>SSH-browser<i>✓</i></li><li>X11-forwarding<i>✗</i></li></ul></div>`;
+/* 접속해 둔 터미널의 첫머리: MobaXterm의 안내 상자, 맥에서는 접속할 때 입력한 명령 */
+const sshBanner = ({ env, os, user }, { stack: [{ host }] }) => (env !== 'moba' || host === os.host ? ''
+  : os.mac ? `<div class="blk"><span class="ps">${user}@${os.host} ~ % </span><span class="in" data-os="mac">ssh ${host}</span></div>`
+  : `<div class="m-hello"><p>• MobaXterm •</p><p>SSH session to <b>${user}@${host}</b></p><ul><li>Direct SSH<i>✓</i></li><li>SSH-browser<i>✓</i></li><li>X11-forwarding<i>✗</i></li></ul></div>`);
 
-function makeFrame(course, { root, world, onTab }) {
-  if (course.env === 'vscode') return new CodeFrame({ root: root || course.root, base: Shell.fs(world) });
-  if (course.env === 'moba') return new MobaFrame({ tabs: course.tabs, onTab });
-  return course.env === 'mac' ? new MacFrame() : new UbuntuFrame();
+function makeFrame({ env, os, root: top, tabs }, { root, world, onTab }) {
+  if (env === 'vscode') return new CodeFrame({ root: root || top, base: Shell.fs(world), mac: os.mac });
+  if (env === 'moba') return new MobaFrame({ tabs, onTab, mac: os.mac });
+  return os.mac ? new MacFrame() : new LinuxFrame(os);
+}
+/* 터미널과 따로 떨어진 파일 창. VS Code와 MobaXterm은 창 안에 파일 목록이 있어서 필요 없다. */
+const makeWin = ({ env }) => (env === 'linux' ? new WinExplorer() : env === 'mac' ? new Finder() : null);
+
+/* ── 실습 환경 고르기 ──────────────────────────────────────
+ * 홈과 실습 화면에서 똑같은 목록을 연다. 고른 환경(store.os)은 모든 실습에 이어지고, 비어 있으면 실습마다 어울리는 환경으로 연다. */
+const osButton = ({ tint = 'var(--plum)', name }) => `<button class="os-now" popovertarget="oses" title="실습 환경 고르기" style="--c:${tint}"><i></i><b>${name}</b>${icon('down', 14)}</button>`;
+const bestOs = () => {
+  const list = Object.values(COURSES);
+  return [...new Set(list.map((c) => c.os))].map((os) => `${list.filter((c) => c.os === os).map((c) => c.name).join('과 ')}은 ${DISTROS[os].name}`).join(', ');
+};
+function osMenu(root, note) {
+  const row = (badge, name, about) => `<span class="k-badge">${badge}</span><span><b>${name}</b><em>${about}</em></span>`;
+  const pick = (id, label) => `<button data-os="${id}" aria-pressed="${store.os === id}">${label}</button>`;
+  const box = root.appendChild(el('<div class="menu oses" id="oses" popover></div>'));
+  box.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    const r = $('.os-now', root).getBoundingClientRect();
+    const below = innerHeight - r.bottom > 420 || r.top < innerHeight / 2; // 아래에 자리가 모자라면 단추 위로 연다
+    box.style.cssText = `--x:${r.left}px;${below ? `--y:${r.bottom + 7}px` : `--y:${innerHeight - r.top + 7}px;top:auto;bottom:var(--y)`}`;
+    box.innerHTML = `<p><b>실습 환경 고르기</b><span>모든 실습에 적용돼요</span></p>
+      ${pick('', row(icon('check', 16), '추천 환경', `실습마다 어울리는 환경으로 열어요. ${bestOs()}`))}
+      <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`)).join('')}</div></li>`).join('')}</ul>
+      <p class="fine">${note}</p>`;
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-os]');
+    if (!b) return;
+    box.hidePopover();
+    if (store.os === b.dataset.os) return;
+    store.os = b.dataset.os;
+    save();
+    route();
+    $('.front .os-now')?.focus({ preventScroll: true }); // 홈에서는 보던 단추에 그대로 머문다. 실습 화면은 터미널로 간다
+  });
 }
 
 /* ── 실습 화면 ───────────────────────────────────────────── */
 
 class Lab {
-  /* other = 다른 환경에서 자유 실습을 할 때 과정에서 달라지는 것. courses/basic.js의 free.mac */
-  constructor(id, u, s, other) {
-    const course = { ...COURSES[id], ...other };
+  constructor(id, u, s) {
+    const course = courseOn(id, store.os);
     const unit = u < 0 ? { name: '자유 실습', steps: [{ title: '마음껏 실험해 보세요', free: true }], ...course.free } : course.units[u];
     Object.assign(this, { id, u, s, course, unit, step: unit.steps[s], key: `${id}/${u + 1}/${s + 1}` });
 
@@ -73,9 +111,10 @@ class Lab {
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
+        ${osButton(course.os)}
         <nav class="steps" aria-label="단계">${u < 0 ? '' : `<b>${s + 1} / ${unit.steps.length}단계</b>` + unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}">${i + 1}</a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
-        <div class="views" role="group" aria-label="보조 화면"><button class="big" data-do="big" title="보조 화면을 잠깐 접고 터미널을 넓게 봐요. 한 번 더 누르면 돌아와요.">${icon('max')}터미널 크게</button><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['ubuntu', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
+        <div class="views" role="group" aria-label="보조 화면"><button class="big" data-do="big" title="보조 화면을 잠깐 접고 터미널을 넓게 봐요. 한 번 더 누르면 돌아와요.">${icon('max')}터미널 크게</button><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['linux', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
       <aside class="guide" aria-label="해설과 미션"></aside>
       <div class="desk"><section class="coach" aria-label="방금 실행한 명령의 해설" aria-live="polite"></section></div>
@@ -84,7 +123,7 @@ class Lab {
     this.guide = $('.guide', this.el);
     this.desk = $('.desk', this.el); // 터미널 창과 그 아래의 해설
     this.motion = new Motion({ show: (which) => this.show(which), all: store.says });
-    this.win = course.env === 'ubuntu' ? new WinExplorer() : course.env === 'mac' ? new Finder() : null; // 터미널과 따로 떨어진 파일 창
+    this.win = makeWin(course);
     this.el.append(...[this.motion.el, this.win?.el, cutEl('g', '해설과 터미널'), cutEl('o', '터미널과 보조 화면'), this.win && cutEl('t', '터미널과 탐색기', true)].filter(Boolean));
     this.size = store.size[course.env] ||= {};
     this.resize(this.size);
@@ -97,6 +136,7 @@ class Lab {
     });
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.menu();
+    osMenu(this.el, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.');
   }
 
   /* 단원 메뉴. 바깥을 누르거나 Esc를 치면 닫히는 일은 브라우저(popover)가 맡는다. */
@@ -134,7 +174,7 @@ class Lab {
       run: (line, io) => this.run(line, io),
       live: (path) => Shell.host(this.world).live?.[path],
       cancel: () => this.say(null),
-    }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
+    }, sshBanner(course, tab)));
     this.frame.attach(this.terms);
     $('.c-side, .m-side', this.frame.el)?.after(cutEl('s', '파일 목록과 터미널'));
     $('.c-edit', this.frame.el)?.after(cutEl('e', '편집기와 터미널', true));
@@ -175,15 +215,15 @@ class Lab {
     const scenes = scenesOf(res, {
       target: this.step.target, title: this.said ? this.said.title : '', was: this.net(res.was).path, ...this.net(res.world),
     });
-    if (scenes.length) this.motion.load({ line: res.line, mac: Shell.fs(res.was).mac, scenes });
+    if (scenes.length) this.motion.load({ line: res.line, os: osOf(Shell.host(res.was)), scenes });
     else this.show('b');
   }
-  /* 서버 그림에 필요한 것: pc 내 컴퓨터의 이름, hosts 서버들, path 지금까지 접속한 서버. 기초 실습은 우분투 한 대뿐이라 내 컴퓨터를 그리지 않는다. */
+  /* 서버 그림에 필요한 것: pc 내 컴퓨터의 이름, hosts 서버들, path 지금까지 접속한 서버. 기초 실습의 리눅스는 한 대뿐이라 내 컴퓨터를 그리지 않는다. */
   net(world) {
-    const { env, tabs } = this.course;
-    const own = env === 'mac' ? 1 : 0; // 맥에서는 첫 번째 컴퓨터가 내 컴퓨터다
-    const hosts = tabs || Object.keys(world.hosts);
-    return { hosts: hosts.slice(own), path: pathOf(world).slice(own), pc: env === 'ubuntu' ? '' : own ? hosts[0] : '내 PC' };
+    const hosts = this.course.tabs || Object.keys(world.hosts);
+    const mine = hosts.find((h) => osOf(world.hosts[h]).mac); // 맥에서는 내 컴퓨터도 실습에 들어 있다
+    const servers = (list) => list.filter((h) => h !== mine);
+    return { hosts: servers(hosts), path: servers(pathOf(world)), pc: mine || (this.course.env === 'linux' ? '' : '내 PC') };
   }
   /* 명령을 실행하지 않을 때의 모습: 지금 어디에 있는지 보여준다. */
   rest(say = this.u > 0 ? '' : '명령을 입력하면 여기서 움직임으로 보여줘요. 폴더나 파일을 **누르면** 쓸 수 있는 명령을 알려 줘요.') {
@@ -372,9 +412,10 @@ class Lab {
 
   drawGuide() {
     const { step, unit, u, s, id, course } = this;
+    this.os = osOf(Shell.host(this.world)); // 명령을 입력할 곳의 환경. 맥에서 하는 운영 실습도 명령은 리눅스 서버에 입력한다
     const say = (title, text, extra = '') => (text ? `<h2>${title}</h2><p>${rich(text)}</p>${extra}` : '');
     const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
-    const todo = (line) => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line)}</div>` : ''}</section>`;
+    const todo = (line) => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line, this.os)}</div>` : ''}</section>`;
     const read = (html) => (html ? `<div class="read">${html}</div>` : ''); // 휴대폰에서는 접어 두어 터미널이 바로 보이게 한다
     const body = step.free ? this.freeHtml()
       : step.demo ? `<p>${rich(step.body[0])}</p>${read(step.body.slice(1).map((p) => `<p>${rich(p)}</p>`).join(''))}${todo(step.demo)}`
@@ -457,22 +498,21 @@ class Lab {
       old ? old.replaceWith(cell) : box.append(cell);
     });
   }
-  /* 리눅스와 맥을 오가는 버튼과, 두 환경에서 달라지는 점 */
-  envsHtml() {
-    const { mac, vary } = COURSES[this.id].free;
-    if (!mac) return '';
-    const on = this.course.env === 'mac';
-    const side = (is, name, text) => `<p class="${is ? 'on' : ''}"><i>${name}</i><span>${rich(text)}</span></p>`;
-    return `<nav class="envs" aria-label="실습 환경">${[['', '리눅스', 'Ubuntu · bash'], ['/mac', '맥', 'macOS · zsh']].map(([to, name, sub], i) => `<a href="#/${this.id}/free${to}" ${on === !!i ? 'aria-current="page"' : ''}><b>${name}</b><span>${sub}</span></a>`).join('')}</nav>
-      <div class="read"><p><b>실무에서는 내 환경부터 확인하세요.</b> 같은 명령도 운영체제와 셸(명령을 읽고 실행해 주는 프로그램)에 따라 옵션과 결과가 조금씩 달라요. 처음 쓰는 터미널이라면 <code>uname</code>을 입력해 보세요. <code>Linux</code>면 리눅스, <code>Darwin</code>이면 맥이에요.</p>
-      <details class="vary" ${on ? 'open' : ''}><summary>리눅스와 맥은 무엇이 다른가요?${icon('down', 14)}</summary>
-        <p>명령을 누르면 터미널에 적어 드려요. Enter를 누르고, 환경을 바꿔서 한 번 더 해 보세요.</p>
-        <ul>${vary.map(([line, linux, apple]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${side(!on, '리눅스', linux)}${side(on, '맥', apple)}</li>`).join('')}</ul>
-        <p><b>옵션은 이름 앞에, 이름은 대소문자까지 그대로</b> 적으면 어디서나 통해요. 회사 서버는 대부분 리눅스라서, 맥을 쓰더라도 접속한 뒤에는 리눅스 문법을 써요.</p></details></div>`;
+  /* 환경마다 결과가 달라지는 명령. 지금 환경의 결과를 강조한다. */
+  varyHtml() {
+    const { vary } = this.unit;
+    if (!vary) return '';
+    const { mac, kind, family } = this.os;
+    const here = { 리눅스: !mac, 맥: mac, 우분투: kind === 'Ubuntu', 데비안: kind === 'Debian', '레드햇 계열': family === 'rhel' };
+    return `<div class="read"><p><b>실무에서는 내 환경부터 확인하세요.</b> 같은 명령도 운영체제와 셸(명령을 읽고 실행해 주는 프로그램)에 따라 옵션과 결과가 조금씩 달라요. 처음 쓰는 터미널이라면 <code>uname</code>을 입력해 보세요. <code>Linux</code>면 리눅스, <code>Darwin</code>이면 맥이에요. 리눅스의 종류와 버전은 <code>cat /etc/os-release</code>로 알 수 있어요.</p>
+      ${vary.map(([title, list, tip]) => `<details class="vary"><summary>${title}${icon('down', 14)}</summary>
+        <p>명령을 누르면 터미널에 적어 드려요. Enter를 누르고, 위쪽의 <b>${this.course.os.name}</b> 단추로 환경을 바꿔서 한 번 더 해 보세요.</p>
+        <ul>${list.map(([line, said]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${said.map(([who, text]) => `<p class="${here[who] ? 'on' : ''}"><i>${who}</i><span>${rich(text)}</span></p>`).join('')}</li>`).join('')}</ul>
+        <p>${rich(tip)}</p></details>`).join('')}</div>`;
   }
   /* 명령 한 줄. 누르면 붙일 수 있는 옵션이 펼쳐진다. 실행되지 않는 옵션은 뜻만 보여준다. */
   commandHtml(name) {
-    const all = optionsOf(name, this.course.env === 'mac');
+    const all = optionsOf(name, this.os.mac);
     const head = `<code>${name}</code><span>${CMDS[name].ko}</span>`;
     if (!all.length) return `<p>${head}</p>`;
     const list = (runs) => `<ul>${all.filter((x) => x.runs === runs).map((x) => {
@@ -484,7 +524,7 @@ class Lab {
   }
   freeHtml() {
     const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id', 'groups'], '환경과 서버': ['uname', 'hostname', ...({ moba: ['ssh', 'exit', 'df', 'du'], mac: ['ssh', 'exit'] }[this.course.env] || []), 'bash'], '화면': ['clear', 'history', 'help'] };
-    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><div class="read"><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p></div>`;
+    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p>${this.varyHtml()}<div class="read"><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p></div>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }
@@ -494,17 +534,18 @@ class Lab {
 
 /* 실제 화면 부품으로 만든 과정 미리 보기. 정해 둔 크기로 그린 다음 카드에 맞게 줄인다. */
 function preview(id, lines, into) {
-  const course = COURSES[id];
+  const course = courseOn(id, store.os);
   let world = Lesson.start(course, course.free, {});
   const frame = makeFrame(course, { world, onTab() {} });
-  const terms = world.tabs.map((tab, i) => new Terminal({ world: () => world, prompt: () => promptOf({ ...world, tab: i }), run: (line, io) => { const r = Shell.run(world, line, { ...io, cols: 80 }); world = r.world; return r; } }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
+  const terms = world.tabs.map((tab, i) => new Terminal({ world: () => world, prompt: () => promptOf({ ...world, tab: i }), run: (line, io) => { const r = Shell.run(world, line, { ...io, cols: 80 }); world = r.world; return r; } }, sshBanner(course, tab)));
   frame.attach(terms);
   const box = el('<div class="shot" aria-hidden="true" inert><div></div></div>');
   $('div', box).append(frame.el);
   for (const line of lines) terms[0].submit(line);
   const now = snapOf(world);
   frame.update({ a: now, b: now, acts: [], name: '', world });
-  if (course.env === 'ubuntu') { const win = new WinExplorer(); win.update({ a: now, b: now, acts: [], name: '' }); $('div', box).append(win.el); }
+  const win = makeWin(course);
+  if (win) { win.update({ a: now, b: now, acts: [], name: '' }); $('div', box).append(win.el); }
   into.append(box);
   const fit = () => box.style.setProperty('--k', box.clientWidth / 920);
   fit(); // 보던 자리로 바로 돌아갈 수 있게 카드의 높이부터 정한다
@@ -523,12 +564,12 @@ class Home {
       ['m', '독립 실습', '명령부터 순서까지 스스로 정해서 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
     ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
     const road = ids.map((id) => `<li><button data-to="${id}">${mark(id)}<b>${COURSES[id].name}</b><span>${COURSES[id].card.when}</span></button></li>`).join('');
-    const free = ids.flatMap((id) => [[id, `#/${id}/free`, {}], [id, `#/${id}/free/mac`, COURSES[id].free.mac]]).filter(([, , other]) => other).map(([id, to, other]) => {
-      const course = { ...COURSES[id], ...other };
-      return `<li><a href="${to}"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', other.env ? '(맥)' : '')}</b>${course.card.tags.join(' · ')}</span></a></li>`;
+    const free = ids.map((id) => {
+      const course = courseOn(id, store.os);
+      return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', '')}</b>${course.card.tags.join(' · ')}</span></a></li>`;
     }).join('');
     const cards = ids.map((id) => {
-      const { name, card, units } = COURSES[id];
+      const { name, card, units } = courseOn(id, store.os);
       const keys = allOf(id);
       const n = doneIn(keys);
       return `<article class="course ${card.wide ? 'wide' : ''}" data-id="${id}"><div class="c-shot"></div><div class="c-text">
@@ -546,7 +587,7 @@ class Home {
           <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '마지막 실습으로 돌아가기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
           <p class="nudge">${art('penguin', 38, 41)}<span>뭐가 뭔지 하나도 모르겠다고요? 그럼 일단 두들겨 봐요!<br><a href="#/${ids[0]}/free">자유롭게 쳐 보기</a>를 누르고 아무거나 쳐 보세요.</span></p>
         </div>
-        <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
+        <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(courseOn(ids[0], store.os), {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
       <main id="courses">
         <h2 class="sec">이렇게 배워요</h2>
@@ -554,11 +595,12 @@ class Home {
         <h2 class="sec">어떤 실습을 할까요?</h2>
         <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
         <ol class="road">${road}</ol>
-        <section class="play"><div><h3>잘 모르겠다면<br>일단 두들겨 볼래요?</h3><p>무엇부터 할지 고민된다면 아무 <b>자유 실습</b>이나 눌러 보세요. 정답도 목표도 없는 연습장이에요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
+        <section class="play"><div><h3>잘 모르겠다면<br>일단 두들겨 볼래요?</h3><p>무엇부터 할지 고민된다면 아무 <b>자유 실습</b>이나 눌러 보세요. 정답도 목표도 없는 연습장이에요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><div class="p-os"><h4>어떤 컴퓨터에서 쳐 볼까요?</h4>${osButton(DISTROS[store.os] || { name: '추천 환경' })}</div><ul>${free}</ul><p>우분투, 레드햇, 맥처럼 <b>내가 쓰는 환경</b>을 고를 수 있어요. 고른 환경은 모든 실습에 이어져요.</p></div></section>
         <div class="cards">${cards}</div>
-        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
+        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 컴퓨터에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
     </div>`);
+    osMenu(this.el, '실습하는 화면의 위쪽에서도 언제든 바꿀 수 있어요.');
     this.motion = new Motion({ end: () => this.next() });
     $('.h-show', this.el).append(this.motion.el);
     this.el.addEventListener('click', (e) => {
@@ -570,7 +612,8 @@ class Home {
 
   begin() {
     for (const [id, { card }] of Object.entries(COURSES)) preview(id, card.show, $(`[data-id=${id}] .c-shot`, this.el));
-    this.world = Lesson.start(COURSES.basic, COURSES.basic.free, {});
+    const basic = courseOn('basic', store.os);
+    this.world = Lesson.start(basic, basic.free, {});
     this.i = 0;
     this.alive = true;
     this.next();
@@ -590,7 +633,7 @@ class Home {
     await rest(260);
     if (!this.alive) return;
     const res = Shell.run(this.world, line);
-    this.motion.load({ line, scenes: scenesOf(res, { title: '' }) });
+    this.motion.load({ line, os: osOf(Shell.host(this.world)), scenes: scenesOf(res, { title: '' }) });
   }
   refit() { this.motion.refit(); }
   destroy() { this.alive = false; this.motion.stop(); }
@@ -607,13 +650,14 @@ history.scrollRestoration = 'manual';
 
 function route() {
   const [, id, u, s] = location.hash.split('/');
+  if (u === 'free' && Object.hasOwn(DISTROS, s || '')) { store.os = s; return location.replace(`#/${id}/free`); } // 환경까지 정해 둔 주소
   const back = history.state || (page && page.near?.(-1)?.href === location.hash); // 상태가 적혀 있으면 이미 와 본 방문 기록이다
   history.replaceState(1, '');
   if (page) mark();
   page?.destroy();
   bubble.hidePopover();
   const course = Object.hasOwn(COURSES, id || '') && COURSES[id];
-  if (course && u === 'free') page = new Lab(id, -1, 0, s === 'mac' && course.free.mac);
+  if (course && u === 'free') page = new Lab(id, -1, 0);
   else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);
   else page = new Home();
   const home = page instanceof Home;

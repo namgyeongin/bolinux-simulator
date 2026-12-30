@@ -3,9 +3,9 @@
 import { sound } from './courses.mjs';
 
 export default function testMac({ app, check, run, pick }) {
-  const { COURSES, Lesson, Shell, coach, lineWords, promptWords, outWords, sourceOf } = app;
-  const { free } = COURSES.basic;
-  const start = (mac = true) => Lesson.start({ ...COURSES.basic, ...(mac && free.mac) }, free, {});
+  const { DISTROS, Lesson, Shell, coach, courseOn, lineWords, promptWords, outWords, sourceOf } = app;
+  const { free } = courseOn('basic');
+  const start = (mac = true) => Lesson.start(courseOn('basic', mac ? 'mac' : 'ubuntu24'), free, {});
   const names = (r, dir) => { const fs = Shell.fs(r.world); return fs.list(fs.at(dir)).map((n) => n.name).join(); };
 
   /* [입력, 화면에 나올 글]. 글이 길거나 날짜가 들어 있으면 모양만 본다. 입력이 배열이면 앞의 줄은 준비 과정이다. */
@@ -25,7 +25,7 @@ export default function testMac({ app, check, run, pick }) {
     // 출력의 모양
     ['ls', 'app.log         memo.txt        photos\ndocs            notes           report.txt\n'], ['ls -l memo.txt', /^-rw-r--r--  1 user  staff  20 \w{3} [ \d]\d \d\d:\d\d memo\.txt\n$/], ['ls -l docs', /^total 24\n/], ['ls -lh memo.txt', /staff\s+20B /],
     ['wc -l app.log', '      14 app.log\n'], ['wc app.log', '      14      68     475 app.log\n'], ['cat app.log | wc -l', '      14\n'], ['du -h docs', ' 12K\tdocs\n'],
-    ['id', 'uid=501(user) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),80(admin)\n'], ['hostname', 'MacBook-Air.local\n'],
+    ['id', 'uid=501(user) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),80(admin),1105(team)\n'], ['hostname', 'MacBook-Air.local\n'],
     ['cp -v memo.txt a.txt', 'memo.txt -> a.txt\n'], ['mkdir -pv a/b', 'a\na/b\n'], ['rm -v memo.txt', 'memo.txt\n'],
     // 오류
     ['cat nope', 'cat: nope: No such file or directory\n'], ['mv nope.txt docs', 'mv: rename nope.txt to docs/nope.txt: No such file or directory\n'], ['cp docs backup', 'cp: docs is a directory (not copied).\n'], ['cp memo.txt memo.txt', 'cp: memo.txt and memo.txt are identical (not copied).\n'],
@@ -42,7 +42,7 @@ export default function testMac({ app, check, run, pick }) {
     const c = coach(r);
     check(`${title} · 해설`, !!(c && c.title && c.text) && !/undefined|null|NaN/.test(c.title + c.text), true);
     const said = r.out.filter((o) => o.fd === 1 || o.fd === 2).flatMap((o) => o.s.replace(/\x1b\[[\d;]*m/g, '').split('\n').map((text) => [text, outWords(text, sourceOf(r), o.fd === 2)]));
-    check(`${title} · 글자의 뜻`, [[r.line, lineWords(r.line, true)], ...said].filter(([text, words]) => !sound(text, words)).map(([text]) => text).join(' / '), '');
+    check(`${title} · 글자의 뜻`, [[r.line, lineWords(r.line, DISTROS.mac)], ...said].filter(([text, words]) => !sound(text, words)).map(([text]) => text).join(' / '), '');
   }
 
   /* 자유 실습의 비교 목록에 적은 대로 되는가: [리눅스, 맥] */
@@ -55,7 +55,7 @@ export default function testMac({ app, check, run, pick }) {
     'rm docs/*': [(r) => !r.need && names(r, '/home/user/docs') === '', (r) => r.need === 'ask'],
     ll: [(r) => /^drwx/m.test(r.text), (r) => r.code === 127],
   };
-  for (const [line] of free.vary) [false, true].forEach((mac, i) => check(`비교 목록 · ${mac ? '맥' : '리눅스'} · ${line}`, vary[line]?.[i](run(start(mac), line)), true));
+  for (const [line] of free.vary[0][1]) [false, true].forEach((mac, i) => check(`비교 목록 · ${mac ? '맥' : '리눅스'} · ${line}`, vary[line]?.[i](run(start(mac), line)), true));
 
   /* 맥이라서 달라진 일은 그 까닭을 알려 준다 */
   for (const [line, title] of [
@@ -66,7 +66,7 @@ export default function testMac({ app, check, run, pick }) {
   check('맥 해설 · 지우지 않겠다고 답했을 때', coach(run(start(), 'rm docs/*', { answers: ['n'] })).title, '바뀐 것이 없어요');
   check('맥 해설 · 옵션을 앞으로 옮긴 명령', /`cp -r docs backup`/.test(coach(run(start(), 'cp docs backup -r')).text), true);
 
-  for (const [line, part, want] of [['ls docs -l', '-l', /대상|곳/], ['ls -l docs', '-l', /옵션/], ['head -n 3 app.log', '3', /3줄/], ['grep ERROR app.log -n', '-n', /옵션/], ['find . -name "*.txt"', '-name', /옵션/]]) check(`맥에서 입력한 줄 ${line}에서 ${part}`, want.test(pick(lineWords(line, true), line, part)) || pick(lineWords(line, true), line, part), true);
+  for (const [line, part, want] of [['ls docs -l', '-l', /대상|곳/], ['ls -l docs', '-l', /옵션/], ['head -n 3 app.log', '3', /3줄/], ['grep ERROR app.log -n', '-n', /옵션/], ['find . -name "*.txt"', '-name', /옵션/]]) check(`맥에서 입력한 줄 ${line}에서 ${part}`, want.test(pick(lineWords(line, DISTROS.mac), line, part)) || pick(lineWords(line, DISTROS.mac), line, part), true);
   const ps = 'user@MacBook-Air ~ % ';
   for (const [part, want] of [['MacBook-Air', /^MacBook-Air=.*컴퓨터/], ['~', /^~=.*`\/Users\/user`/], ['%', /^%=.*zsh/]]) check(`맥 프롬프트에서 ${part}`, want.test(pick(promptWords(ps), ps, part)) || pick(promptWords(ps), ps, part), true);
 }

@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['fs', 'shell', 'options', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops', 'motion'];
+const files = ['fs', 'shell', 'options', 'commands', 'mac', 'distro', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops', 'motion'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
-const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, OPTIONS, optionsOf, optionLine, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor, sceneKind })`);
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, DISTROS, OS_KINDS, osOf, machine, OPTIONS, optionsOf, optionLine, COURSES, Lesson, courseOn, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor, sceneKind })`);
 const { Fs, F, D, Shell } = app;
 
 /* 화면을 그리는 파일까지 모두 한자리에서 읽는다. 이름이 겹치거나 문법이 틀리면 여기서 멈춘다. */
@@ -79,7 +79,7 @@ table('cp', files2, [
   ['cp d1 d3', "cp: -r not specified; omitting directory 'd1'\n"],
   [['cp -r d1 d3', 'ls d3 | cat'], 'f.txt\nsub\n'],
   [['cp -r d1 d3', 'cp -r d1 d3', 'ls d3 | cat'], 'd1\nf.txt\nsub\n'],
-  ['cp a.txt d1/f.txt nope', "cp: target 'nope' is not a directory\n"],
+  ['cp a.txt d1/f.txt nope', "cp: target 'nope': No such file or directory\n"],
   ['cp a.txt nope/', "cp: cannot create regular file 'nope/': Not a directory\n"],
   ['cp a.txt nope/b', "cp: cannot create regular file 'nope/b': No such file or directory\n"],
   ['cp -v a.txt b.txt', "'a.txt' -> 'b.txt'\n"],
@@ -92,7 +92,7 @@ table('mv', files2, [
   ['mv a.txt', "mv: missing destination file operand after 'a.txt'\nTry 'mv --help' for more information.\n"],
   ['mv nope b', "mv: cannot stat 'nope': No such file or directory\n"],
   ['mv a.txt a.txt', "mv: 'a.txt' and 'a.txt' are the same file\n"],
-  ['mv a.txt d1/f.txt nope', "mv: target 'nope' is not a directory\n"],
+  ['mv a.txt d1/f.txt nope', "mv: target 'nope': No such file or directory\n"],
   ['mv d1 d1/sub', "mv: cannot move 'd1' to a subdirectory of itself, 'd1/sub/d1'\n"],
   ['mv d2 a.txt', "mv: cannot overwrite non-directory 'a.txt' with directory 'd2'\n"],
   ['mv a.txt nope/x', "mv: cannot move 'a.txt' to 'nope/x': No such file or directory\n"],
@@ -300,7 +300,7 @@ for (const [line, part, want] of [
 const logged = outWords('2026-01-02 03:04:05 ERROR payment timeout', { cmds: ['tail'], files: [], names: new Map() }, false);
 check('로그에서 ERROR', /오류/.test(pick(logged, '2026-01-02 03:04:05 ERROR payment timeout', 'ERROR', true)), true);
 
-for (const file of ['courses', 'mac', 'options']) (await import(`./${file}.mjs`)).default({ app, check, run, world, pick });
+for (const file of ['courses', 'mac', 'distro', 'options']) (await import(`./${file}.mjs`)).default({ app, check, run, world, pick });
 console.log(fails.join('\n'));
 console.log(`${pass}개 통과, ${fails.length}개 실패`);
 process.exitCode = fails.length ? 1 : 0;

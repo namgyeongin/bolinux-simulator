@@ -1,10 +1,11 @@
-// 모든 단계를 실제로 풀어 본다. test.mjs가 불러 쓴다.
+// 모든 단계를 고를 수 있는 모든 환경에서 실제로 풀어 본다. test.mjs가 불러 쓴다.
 
 /* 긁은 글자의 뜻: 조각의 자리가 실제 글자와 맞고, 뜻이 깨지지 않는가 */
 export const sound = (text, words) => words.every((p) => text.slice(p.from, p.to) === p.word && p.note && !/undefined|null|NaN/.test(p.note) && (p.note.match(/`/g) || []).length % 2 === 0);
 
 export default function testCourses({ app, check }) {
-  const { COURSES, Fs, Lesson, Shell, coach, lineWords, outWords, sourceOf, waysFor } = app;
+  const { COURSES, DISTROS, Fs, Lesson, Shell, coach, courseOn, lineWords, osOf, outWords, sourceOf, waysFor } = app;
+  const BASIC = courseOn('basic');
 
   /* 폴더나 파일을 눌렀을 때 알려 주는 명령: 그대로 입력하면 정말 실행되는가 */
   const tried = new Set();
@@ -22,10 +23,11 @@ export default function testCourses({ app, check }) {
     }
   };
 
-  for (const [id, course] of Object.entries(COURSES)) {
+  for (const [id, os] of Object.keys(COURSES).flatMap((c) => Object.keys(DISTROS).map((o) => [c, o]))) {
+    const course = courseOn(id, os);
     for (const unit of course.units) {
       unit.steps.forEach((step, i) => {
-        const where = `${id} ${unit.no}-${i + 1} ${step.title}`;
+        const where = `${id}/${os} ${unit.no}-${i + 1} ${step.title}`;
         const play = (lines, quiet) => {
           let world = Lesson.start(course, unit, step);
           const log = [];
@@ -36,7 +38,7 @@ export default function testCourses({ app, check }) {
             if (r.need || r.sim) check(`${where} · ${line} 실행`, r.need || r.sim, undefined);
             const src = sourceOf(r);
             const texts = r.out.filter((o) => o.fd === 1 || o.fd === 2).flatMap((o) => o.s.replace(/\x1b\[[\d;]*m/g, '').split('\n').slice(0, 30).map((text) => [text, outWords(text, src, o.fd === 2)]));
-            check(`${where} · ${line} 글자의 뜻`, [[line, lineWords(line)], ...texts].filter(([text, words]) => !sound(text, words)).map(([text]) => text).join(' / '), '');
+            check(`${where} · ${line} 글자의 뜻`, [[line, lineWords(line, osOf(Shell.host(r.was)))], ...texts].filter(([text, words]) => !sound(text, words)).map(([text]) => text).join(' / '), '');
             const c = coach(r);
             check(`${where} · ${line} 해설이 있다`, !!(c && c.title && c.text) && !/undefined|null|NaN/.test(c.title + c.text), true);
             log.push(r);
@@ -49,6 +51,7 @@ export default function testCourses({ app, check }) {
         const texts = JSON.stringify(step, (k, v) => (['home', 'fs', 'homes', 'tree', 'compare', 'answer', 'setup', 'cmd', 'demo'].includes(k) ? undefined : v));
         check(`${where} · 백틱 짝`, (texts.match(/`/g) || []).length % 2, 0);
         check(`${where} · 강조 짝`, (texts.match(/\*\*/g) || []).length % 2, 0);
+        check(`${where} · 바꾸지 않고 남은 자리`, JSON.stringify(step, (k, v) => (['home', 'fs', 'homes'].includes(k) ? undefined : v)).match(/\{(?:os|host|sign|in |selinux)[^}]*\}/)?.[0], undefined);
 
         // 오타, 실패한 명령, 도움말만으로는 아무 할 일도 끝나지 않는다
         const idle = play(['asdf', 'ls nonexistent', ...Object.keys(app.CMDS).map((n) => `${n} --help`)], true);
@@ -82,14 +85,20 @@ export default function testCourses({ app, check }) {
     }
   }
 
-  for (const [id, course] of Object.entries(COURSES)) check(`${id} 자유 실습이 열린다`, Shell.run(Lesson.start(course, course.free, {}), 'ls').code, 0);
-  tryWays('basic 맥', Lesson.start({ ...COURSES.basic, ...COURSES.basic.free.mac }, COURSES.basic.free, {}));
+  for (const id of Object.keys(COURSES)) {
+    for (const os of Object.keys(DISTROS)) {
+      const course = courseOn(id, os);
+      const world = Lesson.start(course, course.free, {});
+      check(`${id}/${os} 자유 실습이 열린다`, Shell.run(world, 'ls').code, 0);
+      tryWays(`${id}/${os} 자유 실습`, world);
+    }
+  }
 
   /* 기획서.md 4장 대표 미션의 판정 표 */
-  const unit = COURSES.basic.units[1];
+  const unit = BASIC.units[1];
   const step = unit.steps.find((s) => s.title === '같은 이름의 두 폴더');
   const attempt = (line) => {
-    const r = Shell.run(Lesson.start(COURSES.basic, unit, step), line);
+    const r = Shell.run(Lesson.start(BASIC, unit, step), line);
     const j = Lesson.judge(step, r.world, [r]);
     return { goal: j.goals[0].ok, rule: j.rules[0].ok, cwd: Shell.cwd(r.world), coach: coach(r), react: step.react(Lesson.look(r.world, [r]), r), text: r.out.map((o) => o.s).join('') };
   };
@@ -107,7 +116,8 @@ export default function testCourses({ app, check }) {
   /* 덜 풀었거나 잘못 풀었을 때 지금 상태를 알려주는가. 끝낸 일은 o, | 뒤는 어긴 조건 */
   const state = (at, ...lines) => {
     const [id, u, s] = at.split('/');
-    const [course, unit] = [COURSES[id], COURSES[id].units[u - 1]];
+    const course = courseOn(id);
+    const unit = course.units[u - 1];
     let world = Lesson.start(course, unit, unit.steps[s - 1]);
     const log = lines.map((line) => { const r = Shell.run(world, line); world = r.world; return r; });
     const j = Lesson.judge(unit.steps[s - 1], world, log);
@@ -125,7 +135,7 @@ export default function testCourses({ app, check }) {
   ]) check(`지금 상태 ${run.join(' ')}`, state(...run).includes(want) || state(...run), true);
 
   /* 자주 하는 실수의 해설 */
-  const told = (line) => Object.values(coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[2], { home: { 'a.log': 'INFO 1\nERROR 2\n', 'b.log': 'INFO 3\n', box: {} } }), line))).join(' | ');
+  const told = (line) => Object.values(coach(Shell.run(Lesson.start(BASIC, BASIC.units[2], { home: { 'a.log': 'INFO 1\nERROR 2\n', 'b.log': 'INFO 3\n', box: {} } }), line))).join(' | ');
   for (const [name, line, want] of [
     ['grep', 'grep ERROR a.log', /있는 줄만 출력.*2줄 가운데 1줄이 남았어요/], ['grep -v', 'grep -v ERROR a.log', /없는 줄만 출력/], ['grep -c', 'grep -c ERROR a.log', /줄 수만 출력/], ['grep --count', 'grep --count INFO a.log', /줄 수만 출력/],
     ['grep -l', 'grep -l INFO a.log b.log', /파일 이름만 출력/], ['grep -v 남은 줄 없음', 'grep -v INFO b.log', /남은 줄이 없어요/], ['grep -c 0', 'grep -c WARN a.log', /`0`이 나왔어요/], ['grep 없음', 'grep WARN a.log', /출력도 없어요/],
@@ -135,7 +145,7 @@ export default function testCourses({ app, check }) {
   ]) check(`해설 ${name}`, want.test(told(line)) || told(line), true);
 
   /* 실패한 까닭: 해설, 모션그래픽이 멈추는 곳(why), 장면이 모두 터미널의 오류와 같은 대상을 가리키는가 */
-  const free = Lesson.start(COURSES.basic, COURSES.basic.free, {});
+  const free = Lesson.start(BASIC, BASIC.free, {});
   for (const [line, title, lost, kind] of [
     ['cp nope.txt x', /복사할 원본을 찾지 못했어요.*`nope.txt`가 없어요.*`x`는 새로 생길 이름/, 'nope.txt', 'tree'], ['mv nope.txt x', /옮길 원본을 찾지 못했어요.*`nope.txt`가/, 'nope.txt', 'tree'],
     ['cp docs backup', /폴더는 그냥 복사할 수 없어요/, null, 'tree'], ['cp memo.txt missing/x', /중간에 있어야 할 폴더가 없어요.*`missing`/, 'missing/x', 'tree'], ['cp memo.txt missing/', /도착할 곳이 폴더가 아니에요/, null, 'tree'],
@@ -152,7 +162,7 @@ export default function testCourses({ app, check }) {
   }
 
   /* 도움말만 봤을 때: 해설이 멈추거나 하지 않은 일을 했다고 말하지 않고, 아무것도 바뀌지 않는다 */
-  for (const start of [free, Lesson.start({ ...COURSES.basic, ...COURSES.basic.free.mac }, COURSES.basic.free, {})]) {
+  for (const start of [free, Lesson.start(courseOn('basic', 'mac'), BASIC.free, {})]) {
     const { mac } = Shell.fs(start);
     for (const name of Object.keys(app.CMDS)) {
       if (mac && name === 'df') continue;
@@ -166,12 +176,12 @@ export default function testCourses({ app, check }) {
   check('도움말은 파이프로 보낼 수 없다고 알린다', coach(Shell.run(free, 'ls --help | wc -l')).title, '이 실습에서 다루지 않는 기능이에요');
   check('cd ""는 제자리', coach(Shell.run(free, 'cd ""')).title, '이동했지만 같은 자리예요');
 
-  const basic = (line, no = 2) => coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[no], COURSES.basic.units[no].steps[0]), line)).title;
+  const basic = (line, no = 2) => coach(Shell.run(Lesson.start(BASIC, BASIC.units[no], BASIC.units[no].steps[0]), line)).title;
   check('해설 cd..', basic('cd..'), '띄어쓰기가 빠졌어요');
   check('해설 LS', basic('LS'), '리눅스 명령은 소문자로 써요');
   check('해설 dir', basic('dir'), 'Windows에서 쓰는 이름이에요');
   check('해설 sl', basic('sl'), '그런 이름의 명령이 없어요');
-  check('해설 한글 자판', [basic('ㅣㄴ'), /`ls`/.test(coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[0], COURSES.basic.units[0].steps[0]), 'ㅣㄴ')).text), /`mkdir`/.test(coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[0], COURSES.basic.units[0].steps[0]), 'ㅡㅏ약')).text)].join(), '한글로 입력됐어요,true,true');
+  check('해설 한글 자판', [basic('ㅣㄴ'), /`ls`/.test(coach(Shell.run(Lesson.start(BASIC, BASIC.units[0], BASIC.units[0].steps[0]), 'ㅣㄴ')).text), /`mkdir`/.test(coach(Shell.run(Lesson.start(BASIC, BASIC.units[0], BASIC.units[0].steps[0]), 'ㅡㅏ약')).text)].join(), '한글로 입력됐어요,true,true');
   check('해설 memo.tx', basic('cat memo.tx'), '비슷한 이름이 있어요');
   check('해설 rm 폴더', basic('rm notes', 0), '폴더라서 지우지 않았어요');
   check('해설 중간 폴더 없음', basic('mkdir a/b'), '중간에 있어야 할 폴더가 없어요');
@@ -179,7 +189,7 @@ export default function testCourses({ app, check }) {
   check('해설 지원하지 않는 명령', basic('vim memo.txt'), '이 실습에서 다루지 않는 기능이에요');
 
   /* 운영 과정: 다른 방법으로 틀렸을 때도 구분하는가 */
-  const ops = COURSES.ops;
+  const ops = courseOn('ops');
   const u1 = ops.units[0];
   const m1 = u1.steps[2];
   const wrong = Shell.run(Lesson.start(ops, u1, m1), 'echo "debug=true" >> /app/config/app.conf');

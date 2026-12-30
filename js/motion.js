@@ -26,7 +26,7 @@ const arc = (A, B, lift, [s0, s1] = [1, 1]) => Array.from({ length: 17 }, (_, i)
 });
 
 /* 명령 해부 띠: 조각마다 뜻을 붙여 보여준다. 가이드와 모션 머리글이 함께 쓴다. */
-const tokensHtml = (line, mac) => anatomy(line, mac).map(({ raw, kind, note }) => `<span class="tk ${kind}"><code>${esc(raw)}</code><em>${esc(note)}</em></span>`).join('');
+const tokensHtml = (line, os) => anatomy(line, os).map(({ raw, kind, note }) => `<span class="tk ${kind}"><code>${esc(raw)}</code><em>${esc(note)}</em></span>`).join('');
 
 class Motion {
   /* show('a' | 'b')는 탐색기를 명령 전이나 후의 모습으로 맞춘다. end()는 끝까지 재생했을 때 불린다. all이면 설명을 모두 펼쳐 둔다. */
@@ -52,10 +52,10 @@ class Motion {
     this.spread(all);
   }
 
-  /* job = { line 명령, mac 맥에서 친 명령인가, scenes: [(m, box) => 단계 목록] }. still이면 움직임 없이 끝난 모습만 보여준다. */
+  /* job = { line 명령, os 명령을 친 환경, scenes: [(m, box) => 단계 목록] }. still이면 움직임 없이 끝난 모습만 보여준다. */
   load(job, still = false) {
     this.job = job;
-    $('.mo-head', this.el).innerHTML = tokensHtml(job.line || '', job.mac);
+    $('.mo-head', this.el).innerHTML = tokensHtml(job.line || '', job.os);
     if (this.stage.clientWidth) return this.start(still ? Infinity : 0);
     this.stop();
     this.show('b');
@@ -853,7 +853,8 @@ function hostScene(m, box, { t, hosts, path, was, pc }) {
       { say: `원래 있던 ${josa(now, '으로', '로')} 돌아왔어요.`, run: () => { light(now); return m.pulse(seat()); }, commit: true },
     ];
   }
-  if (!t) return [{ say: `지금 연결된 곳은 ${josa(now, '이에요', '예요')}. 명령은 내 PC가 아니라 이 서버에서 실행돼요.` }];
+  if (!t && !path.length) return [{ say: '지금은 내 컴퓨터예요. 서버에 접속하지 않아서 명령은 이 컴퓨터에서 실행돼요.' }];
+  if (!t) return [{ say: `지금 연결된 곳은 ${josa(now, '이에요', '예요')}. 명령은 내 컴퓨터가 아니라 이 서버에서 실행돼요.` }];
   const os = t.acts.find((k) => k.k === 'os');
   return [
     { say: lines.length ? `${pc}에서 입력한 명령이 연결을 타고 서버로 가요.` : `이 컴퓨터에게 ${os ? '운영체제 ' : ''}이름을 물어봐요.`, run: async () => { for (const l of lines) await m.arrow(l, { ms: 600 }); await m.pulse(seat()); } },

@@ -5,14 +5,13 @@
 
 const COURSES = {};
 
-/* 어느 실습에나 있는 시스템 폴더. 프롬프트가 [계정@서버 폴더]$ 모양인 서버는 Red Hat 계열이다. */
-const RELEASE = { bash: 'PRETTY_NAME="Ubuntu 24.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nID_LIKE=debian\n', '-bash': 'NAME="Red Hat Enterprise Linux"\nVERSION_ID="9.5"\nID="rhel"\nID_LIKE="fedora"\n' };
+/* 어느 실습에나 있는 시스템 폴더 */
 const DEVICES = { null: F('', { mode: 0o666, hole: true }) };
-const SYSTEM = (host, { os, bash }) => (os === 'mac' ? {
+const SYSTEM = (host, os) => (os.mac ? {
   Applications: { 'Safari.app': {}, Utilities: { 'Terminal.app': {} } }, Library: {}, System: {}, Volumes: {}, bin: {}, cores: {}, dev: DEVICES, etc: { hosts: '127.0.0.1 localhost\n', zshrc: '# zsh 공통 설정 파일\n' }, opt: {},
   private: { etc: {}, tmp: {}, var: {} }, sbin: {}, tmp: D({}, { mode: 0o1777 }), usr: { bin: {}, lib: {}, local: {}, share: {} }, var: { log: {}, root: D({}, { mode: 0o700 }), tmp: {} },
 } : {
-  bin: {}, boot: {}, dev: DEVICES, etc: { hostname: `${host}\n`, hosts: `127.0.0.1 localhost\n127.0.1.1 ${host}\n`, 'os-release': RELEASE[bash] }, lib: {}, media: {}, mnt: {}, opt: {}, proc: {},
+  bin: {}, boot: {}, dev: DEVICES, etc: { hostname: `${host}\n`, hosts: `127.0.0.1 localhost\n127.0.1.1 ${host}\n`, ...os.etc }, lib: {}, media: {}, mnt: {}, opt: {}, proc: {},
   root: D({}, { mode: 0o700 }), run: {}, sbin: {}, srv: {}, sys: {}, tmp: D({}, { mode: 0o1777 }), usr: { bin: {}, lib: {}, share: {} }, var: { log: {}, tmp: {} },
 });
 
@@ -51,20 +50,50 @@ const goalsOf = (step) => step.goals || [step.demo
   : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => typed(x, step).some((r) => !r.code === !step.fails)), now: (x) => (typed(x, step).length ? `맞게 입력했지만 위치나 파일이 시작할 때와 달라서 결과도 달라졌어요. ${RESET}` : '') }];
 const typed = (x, step) => x.log.filter((r) => Shell.same(r.line, step.cmd));
 
+/* ── 과정을 고른 환경에 맞추기 ───────────────────────────── */
+
+/* 글 안의 {}를 그 환경의 것으로 바꾼다: {os} 환경의 이름, {host} 컴퓨터 이름, {sign} 프롬프트의 끝 기호, {in docs} docs에 있을 때 프롬프트의 끝부분, {selinux? 글} 권한 뒤에 점이 붙는 환경에서만 보일 글
+ * 맥에서는 /home이 /Users로, 탐색기가 Finder로 바뀐다. */
+const inPrompt = (os, at) => (os.mac ? `${at} %` : os.family === 'rhel' ? `${at}]$` : `${at === '~' ? '~' : `~/${at}`}$`);
+const forOs = (text, os) => {
+  const s = text.replace(/\{(os|host|sign)\}/g, (_, k) => ({ os: os.name, host: os.host, sign: os.mac ? '%' : '$' })[k])
+    .replace(/\{in (\S+?)\}/g, (_, at) => inPrompt(os, at)).replace(/\{selinux\?([^}]*)\}/g, (_, more) => (os.selinux ? more : ''));
+  return os.mac ? s.replace(/(\/|── |`)home(?=[/\n`])/g, '$1Users').replace(/(Windows )?탐색기/g, 'Finder').replace(/메모장으로/g, '텍스트 편집기로') : s;
+};
+/* on에 적은 것은 그 환경에서만 덮어쓴다. 넓은 것부터 family, id 순서로 본다. 폴더와 파일의 내용은 그대로 둔다. */
+const AS_IS = ['home', 'homes', 'fs', 'hosts'];
+const fitTo = (x, os) => {
+  if (typeof x === 'string') return forOs(x, os);
+  if (Array.isArray(x)) return x.map((v) => fitTo(v, os));
+  if (!x || typeof x !== 'object') return x;
+  const { on, ...all } = x;
+  return Object.fromEntries(Object.entries({ ...all, ...on?.[os.family], ...on?.[os.id] }).map(([k, v]) => [k, AS_IS.includes(k) ? v : fitTo(v, os)]));
+};
+const fitted = new Map();
+/* 과정 하나를 환경에 맞춘 것. 환경을 고르지 않았으면 그 과정에 어울리는 환경(course.os)을 쓴다. */
+function courseOn(id, pick) {
+  const os = DISTROS[pick] || DISTROS[COURSES[id].os];
+  const key = `${id} ${os.id}`;
+  if (!fitted.has(key)) fitted.set(key, { ...fitTo(COURSES[id], os), os, hosts: COURSES[id].hosts(os) });
+  return fitted.get(key);
+}
+
 const Lesson = {
+  /* course는 courseOn()이 돌려준 것이다. */
   start(course, unit, step) {
     const pick = (key) => step[key] ?? unit[key];
     const { user } = course;
     const hosts = Object.fromEntries(Object.entries(course.hosts).map(([name, h]) => {
-      const mac = h.os === 'mac';
+      const os = osOf(h);
+      const { mac } = os;
       const homes = {};
       for (const u of Object.keys(h.users)) {
         if (u === 'root') continue;
-        const files = u === user ? { ...(mac ? { '.zshrc': '# zsh 설정 파일\n' } : { '.bashrc': '# bash 설정 파일\n', '.profile': '# 로그인 설정 파일\n' }), ...pick('home') } : (pick('homes') || {})[u] || {};
-        homes[u] = D(files, { mode: 0o750 });
+        const files = u === user ? { ...(mac ? { '.zshrc': '# zsh 설정 파일\n' } : { '.bashrc': '# bash 설정 파일\n', [os.family === 'rhel' ? '.bash_profile' : '.profile']: '# 로그인 설정 파일\n' }), ...pick('home') } : (pick('homes') || {})[u] || {};
+        homes[u] = D(files, { mode: os.home });
       }
-      const tree = { ...SYSTEM(name, h), ...(h.fs && h.fs(name)), ...(!mac && pick('fs')), [mac ? 'Users' : 'home']: homes };
-      return [name, { ...h, name, fs: Fs.build(tree, user, mac) }];
+      const tree = { ...SYSTEM(name, os), ...(h.fs && h.fs(name)), ...pick('fs'), [mac ? 'Users' : 'home']: homes };
+      return [name, { ...h, name, fs: Fs.build(tree, user, os) }];
     }));
     const tabs = (course.tabs || Object.keys(hosts).slice(0, 1)).map((host) => (
       { stack: [{ host, user, cwd: hosts[host].fs.at(pick('cwd') || Shell.home(hosts[host], user)).ino, old: null }] }));
@@ -73,21 +102,28 @@ const Lesson = {
     return world;
   },
 
-  /* 채점 함수들이 받는 x: 지금 상태와 이번 단계에서 실행한 명령들 */
+  /* 채점 함수들이 받는 x: 지금 상태와 이번 단계에서 실행한 명령들. 경로 맨 앞의 ~는 내 홈 폴더다. */
   look(world, log) {
-    const files = (fs) => ({
-      has: (p) => !!fs.at(p),
-      text: (p) => fs.at(p)?.text,
-      names: (p) => (fs.at(p)?.dir ? fs.list(fs.at(p)).map((n) => n.name) : []),
-      mode: (p) => fs.at(p) && (fs.at(p).mode & 0o777).toString(8).padStart(3, '0'),
-      own: (p) => fs.at(p) && `${fs.at(p).own}:${fs.at(p).grp}`,
-      node: (p) => fs.at(p),
-    });
+    const me = world.tabs[world.tab].stack[0]; // 다른 서버에 접속해 있어도 채점은 처음 열린 컴퓨터를 본다
+    const files = (h) => {
+      const home = Shell.home(h, me.user);
+      const at = (p) => h.fs.at(p.replace(/^~/, home));
+      return {
+        home, users: h.users, node: at,
+        has: (p) => !!at(p),
+        text: (p) => at(p)?.text,
+        names: (p) => (at(p)?.dir ? h.fs.list(at(p)).map((n) => n.name) : []),
+        mode: (p) => at(p) && (at(p).mode & 0o777).toString(8).padStart(3, '0'),
+        own: (p) => at(p) && `${at(p).own}:${at(p).grp}`,
+      };
+    };
+    const mine = files(world.hosts[me.host]);
     const { host, user } = Shell.sess(world);
     const cmds = log.flatMap((r) => r.pipes.flatMap((p) => p.map((t) => Object.assign(t, { host: p.a.host })))).filter((t) => !t.help); // 도움말만 본 것은 실행한 것이 아니다
     return {
-      ...files(Shell.fs(world)), log, cmds, host, user, cwd: Shell.cwd(world),
-      on: (name) => files(world.hosts[name].fs),
+      ...mine, log, cmds, host, user, cwd: Shell.cwd(world),
+      at: (p) => host === me.host && Shell.cwd(world) === p.replace(/^~/, mine.home), // 지금 그 폴더에 있는가
+      on: (name) => files(world.hosts[name]),
       ran: (name) => cmds.some((t) => t.name === name && !t.code),
       acts: (k) => cmds.flatMap((t) => t.acts.filter((a) => a.k === k)),
       /* 화면에 나온 출력(표준 출력만, 색상 코드 제외)을 명령 줄마다 하나씩 */
