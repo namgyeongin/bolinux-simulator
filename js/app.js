@@ -73,9 +73,11 @@ class Lab {
         <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(course.env === 'ubuntu' ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
       <aside class="guide" aria-label="해설과 미션"></aside>
+      <div class="desk"><section class="coach" aria-label="방금 실행한 명령의 해설" aria-live="polite"></section></div>
       <button class="unfold" data-view="guide" title="해설 펼치기">${icon('right')}<span>해설</span></button>
     </div>`);
     this.guide = $('.guide', this.el);
+    this.desk = $('.desk', this.el); // 터미널 창과 그 아래의 해설
     this.motion = new Motion({ show: (which) => this.show(which) });
     this.win = course.env === 'ubuntu' ? new WinExplorer() : null;
     this.el.append(...[this.motion.el, this.win?.el, cutEl('g', '해설과 터미널'), cutEl('o', '터미널과 보조 화면'), this.win && cutEl('t', '터미널과 탐색기', true)].filter(Boolean));
@@ -131,8 +133,9 @@ class Lab {
     this.frame.attach(this.terms);
     $('.c-side, .m-side', this.frame.el)?.after(cutEl('s', '파일 목록과 터미널'));
     $('.c-edit', this.frame.el)?.after(cutEl('e', '편집기와 터미널', true));
-    this.guide.after(this.frame.el);
+    this.desk.prepend(this.frame.el);
     this.drawGuide();
+    this.say(null);
     this.layout();
     this.rest();
     this.term.focus();
@@ -227,7 +230,7 @@ class Lab {
     const result = Lesson.judge(step, this.world, this.log);
     this.drawGoals(result);
     const react = this.log.length && step.react?.(Lesson.look(this.world, this.log), this.log.at(-1));
-    if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
+    if (react) $('.coach div', this.desk).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
     // 방금 바뀐 줄과 그다음 할 일이 보이게 한다. 첫 명령을 입력했다면 바뀐 것이 없어도 할 일을 보여준다.
     // 휴대폰처럼 안내가 따로 스크롤되지 않는 화면에서는 터미널을 보던 자리가 튀지 않게 그대로 둔다.
     const area = $('.g-scroll', this.guide);
@@ -276,14 +279,15 @@ class Lab {
 
   /* 구분선마다 양옆의 두 화면과 가장 작은 크기, 바뀐 크기를 적을 CSS 변수. 변수의 뜻은 css/app.css에 있다. */
   cut(key) {
+    const { desk } = this;
     const os = this.frame.el;
     const side = [this.motion.el, this.win?.el].find((x) => x?.offsetWidth); // 터미널 오른쪽에 보이는 화면
     const share = (n, all) => `${(n / all) * 100}%`;
     const inOs = (a, b, min, put) => ({ pair: [$(a, os), $(b, os)], min, put });
     return {
-      g: () => ({ pair: [this.guide, os], min: [240, 300], put: (a, b) => ({ g: share(a, this.el.clientWidth - 28), ...(side && { o: `${b}fr`, m: `${side.offsetWidth}fr` }) }) }),
-      o: () => ({ pair: [os, side], min: [300, 280], put: (a, b) => ({ o: `${a}fr`, m: `${b}fr` }) }),
-      t: () => ({ pair: [os, this.win.el], min: [150, 150], put: (a, b) => ({ t: `${a}fr`, b: `${b}fr` }) }),
+      g: () => ({ pair: [this.guide, desk], min: [240, 300], put: (a, b) => ({ g: share(a, this.el.clientWidth - 28), ...(side && { o: `${b}fr`, m: `${side.offsetWidth}fr` }) }) }),
+      o: () => ({ pair: [desk, side], min: [300, 280], put: (a, b) => ({ o: `${a}fr`, m: `${b}fr` }) }),
+      t: () => ({ pair: [desk, this.win.el], min: [250, 150], put: (a, b) => ({ t: `${a}fr`, b: `${b}fr` }) }),
       s: () => inOs('.c-side, .m-side', '.c-main, .m-main', [110, 260], (a) => ({ s: share(a, $('.c-body, .m-body', os).clientWidth) })),
       e: () => inOs('.c-edit', '.c-panel', [70, 120], (a) => ({ e: share(a, $('.c-main', os).clientHeight) })),
     }[key]();
@@ -315,12 +319,13 @@ class Lab {
     })[b.dataset.do]();
   }
 
-  /* 방금 실행한 명령의 해설 */
+  /* 방금 실행한 명령의 해설. 명령을 치는 사람의 눈이 머무는 터미널 바로 아래에 두고, 매번 새로 그려서 바뀐 것이 눈에 띄게 한다. */
   say(c) {
     this.said = c;
-    const box = $('.coach', this.guide);
-    box.className = `coach ${c ? c.tone : 'none'}`;
-    box.innerHTML = c ? `<h2>${icon({ ok: 'check', info: 'bulb', bad: 'search' }[c.tone], 15)}${rich(c.title)}</h2><p>${rich(c.text)}</p>` : '';
+    const box = $('.coach', this.desk);
+    box.className = `coach ${c ? c.tone : ''}`;
+    box.innerHTML = `${c ? '<i></i>' : ''}${art('penguin', 38, 41)}<div>${c ? `<h2>${icon({ ok: 'check', info: 'bulb', bad: 'search' }[c.tone], 16)}<span>${rich(c.title)}</span></h2><p>${rich(c.text)}</p>`
+      : '<p>명령을 입력하면 무슨 일이 일어났는지 여기서 알려 드려요.</p>'}</div>`;
   }
 
   drawGuide() {
@@ -341,7 +346,6 @@ class Lab {
         ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
         ${body}<div class="won" hidden></div>
       </div>
-      <div class="coach none" aria-live="polite"></div>
       ${u < 0 ? '' : `<nav class="g-nav" aria-label="앞뒤 단계">${prev ? go(prev, 'prev', `${icon('back', 13)}이전 ${prev.no}`) : ''}${go(next || { href: '#/', title: '다른 실습 고르기' }, 'next', `${next ? `다음 ${next.no}` : '홈으로'}${icon('forward', 13)}`)}</nav>`}`;
     this.hints = 0;
     this.drawKnown();

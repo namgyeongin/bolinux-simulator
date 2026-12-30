@@ -52,14 +52,14 @@ code u { text-decoration: none; white-space: nowrap; }
 
 /* ── 실습 화면 배치 ── */
 
-/* 크기 변수: --g 해설, --o 터미널과 --m 그 옆 화면의 폭, --t 터미널과 --b 탐색기의 높이, --s 창 안의 파일 목록, --e 편집기. 구분선을 끌면 바뀐다. */
+/* 크기 변수: --g 해설, --o 터미널과 --m 그 옆 화면의 폭, --t 터미널(과 해설)과 --b 탐색기의 높이, --s 창 안의 파일 목록, --e 편집기. 구분선을 끌면 바뀐다. */
 .lab {
-  --g: 344px; --o: 1fr; --m: 1.05fr; --t: 1.2fr; --b: 1fr;
+  --g: 344px; --o: 1fr; --m: 1.05fr; --t: 1.35fr; --b: 1fr;
   height: 100dvh; min-height: 560px; display: grid; gap: 12px; padding: 0 14px 14px;
   grid-template: 'bar bar bar' auto 'guide os motion' minmax(0, var(--t)) 'guide win motion' minmax(0, var(--b)) / var(--g) minmax(0, var(--o)) minmax(0, var(--m));
 }
 .lab:is(.vscode, .moba) { --g: 324px; --o: 1.6fr; --m: 1fr; }
-.bar { grid-area: bar; } .guide { grid-area: guide; } .os { grid-area: os; } .motion { grid-area: motion; } .win { grid-area: win; }
+.bar { grid-area: bar; } .guide { grid-area: guide; } .desk { grid-area: os; } .motion { grid-area: motion; } .win { grid-area: win; }
 
 /* 탐색기가 필요 없는 동작이거나 껐을 때: 터미널이 그 자리를 쓴다 */
 .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]) { grid-template: 'bar bar bar' auto 'guide os motion' minmax(0, 1fr) / var(--g) minmax(0, var(--o)) minmax(0, var(--m)); }
@@ -69,6 +69,9 @@ code u { text-decoration: none; white-space: nowrap; }
 .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) { grid-template: 'bar bar' auto 'guide os' minmax(0, 1fr) / var(--g) minmax(0, 1fr); }
 .lab[data-guide=off] { --g: 40px !important; }
 .lab[data-guide=off] .guide, .lab[data-guide=on] .unfold { display: none; }
+
+/* 터미널과 그 아래의 해설 */
+.desk { display: flex; flex-direction: column; gap: 13px; min-width: 0; min-height: 0; } .desk .os { flex: 1; }
 
 /* 화면 사이의 구분선: 평소에는 손잡이만 보이고, 마우스를 올리거나 끌면 막대 전체가 드러난다 */
 .cut { --grip: #bfbacf; --rail: #2c2838; position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
@@ -200,14 +203,19 @@ code u { text-decoration: none; white-space: nowrap; }
 .versus em { font-size: 12.5px; color: var(--ink3); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
-.coach { flex: none; max-height: 42%; overflow-y: auto; margin: 0 12px 12px; padding: 13px 15px; border-radius: 13px; background: #eff4fe; animation: rise .3s; }
-.coach.none { display: none; }
-.coach.ok { background: #f0f7f4; } .coach.bad { background: #fdf1ee; }
-.coach h2 { display: flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 700; color: var(--blue); }
-.coach.ok h2 { color: var(--green); } .coach.bad h2 { color: #b93a12; }
-.coach p { margin-top: 2px; font-size: 13.8px; line-height: 1.65; color: var(--ink2); }
-.coach code { background: #ffffffb8; color: var(--ink); }
-.coach .more { margin-top: 9px; padding-top: 9px; border-top: 1px solid #1d1b2614; color: var(--ink); font-weight: 500; }
+/* 방금 실행한 명령의 해설: 펭귄이 터미널을 가리키며 말한다. 처음부터 자리를 잡아 두어 터미널 높이가 출렁이지 않는다 */
+.coach { --t: #b9b3ca; flex: none; position: relative; display: flex; align-items: center; gap: 13px; min-height: 99px; max-height: 45%; padding: 0 6px 0 13px; border: 2px solid var(--t); border-radius: 17px; background: color-mix(in srgb, var(--t) 9%, #fff); box-shadow: var(--shadow); }
+.coach.ok { --t: #1f9d6f; } .coach.info { --t: #3b76ea; } .coach.bad { --t: #dd5a2b; }
+.coach::before { content: ''; position: absolute; left: 25px; top: -9px; width: 14px; height: 14px; border: solid var(--t); border-width: 2px 0 0 2px; border-radius: 4px 0; background: inherit; rotate: 45deg; } /* 말풍선 꼬리 */
+.coach > div { flex: 1; align-self: stretch; display: grid; align-content: safe center; min-width: 0; padding: 10px 8px 11px 0; overflow-y: auto; }
+.coach h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.5; font-weight: 750; color: color-mix(in srgb, var(--t) 78%, #000); } .coach h2 .i { box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--t); color: #fff; stroke-width: 2; }
+.coach p { margin-top: 2px; font-size: 14.2px; line-height: 1.6; color: var(--ink2); }
+.coach code { background: #ffffffc9; color: var(--ink); }
+.coach .more { margin-top: 7px; padding-top: 7px; border-top: 1px dashed color-mix(in srgb, var(--t) 45%, transparent); color: var(--ink); font-weight: 600; }
+/* 새 해설이 나올 때마다 테두리가 한 번 번지고, 펭귄이 폴짝 뛴다 */
+.coach > i { position: absolute; inset: -2px; border-radius: inherit; animation: ring 1.1s ease-out both; pointer-events: none; } @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--t) 75%, transparent); } to { box-shadow: 0 0 0 13px transparent; } }
+.coach > i ~ .art { animation: hop .55s cubic-bezier(.3, 1.5, .5, 1); } .coach > i ~ div { animation: rise .32s; } @keyframes hop { 35% { transform: translateY(-9px) rotate(-7deg); } 70% { transform: translateY(1px); } }
+.lab[data-guide=off] .coach { display: none; }
 
 /* 앞뒤 단계: 번호와 제목을 함께 적어 누르면 어디로 가는지 미리 알 수 있다 */
 .g-nav { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid #eeecf3; }
@@ -326,18 +334,19 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
 @media (max-width: 1120px) {
   .lab { --g: 304px !important; } .lab > .cut { display: none; }
   .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
-    height: auto; grid-template: 'bar bar' auto 'guide os' 460px 'guide motion' auto 'guide win' auto / var(--g) minmax(0, 1fr);
+    height: auto; grid-template: 'bar bar' auto 'guide os' auto 'guide motion' auto 'guide win' auto / var(--g) minmax(0, 1fr);
   }
   .bar { height: auto; min-height: 54px; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; padding: 8px 16px; }
-  .lab .motion { height: 520px; } .lab .win { height: 380px; }
+  .desk .os { flex: none; height: 460px; } .coach { max-height: none; } .lab .motion { height: 520px; } .lab .win { height: 380px; }
   .lab .guide { position: sticky; top: 12px; height: calc(100dvh - 24px); max-height: 1000px; }
   .hero { grid-template-columns: 1fr; padding-top: 34px; }
   .course.wide, .cards, .play { grid-template-columns: 1fr; } .ways { grid-template-columns: 1fr 1fr; } .ways > li + li::before { display: none; }
 }
 @media (max-width: 760px) {
   .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
-    grid-template: 'bar' auto 'guide' auto 'os' 440px 'motion' auto 'win' auto / minmax(0, 1fr); padding: 0 8px 12px;
+    grid-template: 'bar' auto 'guide' auto 'os' auto 'motion' auto 'win' auto / minmax(0, 1fr); padding: 0 8px 12px;
   }
+  .desk .os { height: 440px; }
   .bar { justify-content: flex-start; gap: 6px 10px; margin: 0 -8px; padding: 8px 10px; }
   .steps { order: 5; width: 100%; } .steps a { flex: 1; } .steps a::before, .steps .now::before { width: 100%; }
   .bar button { font-size: 12.5px; padding: 0 8px; }
