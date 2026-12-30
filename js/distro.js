@@ -63,10 +63,16 @@ const RUST_SAYS = [
     const opt = key ? `-${key}` : long;
     return !RUST_USAGE[name] ? input : rustErr(`unexpected argument '${opt}' found`, ...(['uname', 'whoami'].includes(name) ? [] : [`  tip: to pass '${opt}' as a value, use '-- ${opt}'`]), RUST_USAGE[name]);
   }],
+  [/^(\w+): option '(.+)' doesn't allow an argument\nTry /, ({ 1: name, 2: opt, input }, c) => {
+    const value = c.t.argv.find((a) => a.startsWith('--') && a.includes('='))?.replace(/^.*?=/, '');
+    return RUST_USAGE[name] ? rustErr(`unexpected value '${value}' for '${opt}' found; no more were expected`, RUST_USAGE[name]) : input;
+  }],
   [/^(\w+): option (?:requires an argument -- '(.)'|'--(\w)[^]*' requires an argument)\nTry /, ({ 1: name, 2: key, 3: long, input }) => {
     const value = RUST_VALUE[`${name} ${key || { l: 'n', b: 'c', k: 'k', f: 't', m: name === 'du' ? 'd' : 'm' }[long]}`];
     return value ? rustErr(`a value is required for '${value}' but none was supplied`) : input;
   }],
+  [/^chmod: cannot read directory /, 'chmod: cannot access '],
+  [/^touch: setting times of /, 'touch: cannot touch '],
   [/^chmod: missing operand after [^]*$/, "chmod: missing operand\nTry 'chmod --help' for more information."],
   [/^chown: missing operand after /, () => rustLack('chown', ['<FILE>...'])],
   [/^(mkdir|rmdir|chmod|chown): missing operand\n/, (m) => rustLack(m[1], RUST_LACKS[m[1]])],

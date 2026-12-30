@@ -53,6 +53,7 @@ function options(c, args, bad) {
     }
     for (const { word, opt, value } of splitOption(name, a, c.mac)) {
       if (!opt) throw bad ? bad(word[1]) : usage(c, word.startsWith('--') ? `unrecognized option '${a}'` : `invalid option -- '${word[1]}'`);
+      if (value !== undefined && !opt.val && !(opt.long[0] === 'update' && c.os.core >= 9.3)) throw usage(c, `option '--${opt.long.find((x) => x.startsWith(word.slice(2)))}' doesn't allow an argument`);
       if (!opt.runs) throw notHere(name, word, opt);
       const v = !opt.val || value !== undefined ? value ?? true : args[++i];
       if (v === undefined) throw usage(c, word.startsWith('--') ? `option '${word}' requires an argument` : `option requires an argument -- '${word[1]}'`);
@@ -63,17 +64,21 @@ function options(c, args, bad) {
 }
 const notHere = (name, word, { note }) => new Sim(`${name}의 ${word} 옵션은 이 실습에서 실행되지 않아요. 뜻: ${note}`);
 
-/* 파일들을 차례로 읽는다. 파일이 없으면 앞 명령이나 키보드의 입력을 읽는다. */
-function read(c, files, say = (p, why) => `${c.t.name}: ${p}: ${why}`) {
+/* 오류에서 표준 입력을 부르는 이름 */
+const stdinName = ({ t: { name }, mac }) => ({ grep: '(standard input)', sort: '-' })[name] || (mac ? 'stdin' : { wc: "'standard input'", head: 'standard input', tail: 'standard input' }[name] || '-');
+
+/* 파일들을 차례로 읽는다. 파일이 없으면 앞 명령이나 키보드의 입력을 읽는다.
+ * each는 하나를 읽을 때마다 부른다. 여러 파일 가운데 하나가 없을 때 출력과 오류가 실제 순서대로 나오게 한다. */
+function read(c, files, say = (p, why) => `${c.t.name}: ${p}: ${why}`, each = () => {}) {
   const got = [];
   let bad = 0;
   for (const p of files.length ? files : ['-']) {
-    if (p === '-') { got.push({ name: '-', text: c.stdin(), path: c.t.from || null }); continue; }
-    const w = c.walk(p, 'read');
-    const n = w.ino && c.fs.get(w.ino);
-    const err = w.err || (n.dir ? 'EISDIR' : c.may(n, 4) ? null : 'EACCES');
-    if (err) { bad = c.fail(say(p, ERR[err], err === 'EISDIR'), 1, w); continue; }
-    got.push({ name: p, text: n.text, path: c.path(n.ino), size: c.fs.size(n) });
+    const w = p === '-' ? null : c.walk(p, 'read');
+    const n = w ? w.ino && c.fs.get(w.ino) : c.t.from && c.fs.at(c.t.from);
+    const err = w?.err || (n?.dir ? 'EISDIR' : !w || c.may(n, 4) ? null : 'EACCES');
+    if (err) { bad = c.fail(say(w ? p : stdinName(c), ERR[err], err === 'EISDIR'), 1, w); each({ name: p, dir: err === 'EISDIR' }); continue; }
+    got.push(w ? { name: p, text: n.text, path: c.path(n.ino), size: c.fs.size(n) } : { name: '-', text: c.stdin(), path: c.t.from || null });
+    each(got.at(-1), got.length - 1);
   }
   return { got, bad };
 }
@@ -133,27 +138,27 @@ function printList(c, o, list, total) {
   const quoted = (o.l || !(o[1] || o.m)) && list.some((x) => quote(x.show) !== x.show);
   const blocks = (n) => { const size = n.dir ? c.fs.dirUsage : c.fs.usage(n); return o.h ? human(size, c.mac) : String(size / (c.mac ? 512 : 1024)); }; // 맥은 512바이트를 한 칸으로 센다
   const ahead = [o.i && ((n) => String(n.ino)), o.s && blocks].filter(Boolean).map((of) => { // 이름보다 앞에 적는 칸: 고유 번호와 차지하는 크기
-    const col = list.map(({ n }) => of(n));
+    const col = list.map(({ n, lost }) => (lost ? '?' : of(n)));
     const w = o.m ? 0 : Math.max(...col.map((x) => x.length));
     return col.map((x) => x.padStart(w) + ' ');
   });
   const before = (k) => ahead.map((col) => col[k]).join('');
-  const cells = list.map(({ n, show }, k) => {
+  const cells = list.map(({ n, show, lost }, k) => {
     const q = quote(show);
     const name = (quoted && q === show ? ' ' : '') + q;
     const exec = !n.dir && n.mode & 0o111;
     const mark = n.dir ? (o.F || o.p ? '/' : '') : o.F && exec ? '*' : '';
-    const color = rich && (n.dir ? '1;34' : exec ? '1;32' : '');
+    const color = rich && !lost && (n.dir ? '1;34' : exec ? '1;32' : '');
     const lead = o.l ? '' : before(k);
     return { text: lead + name + mark, show: lead + (color ? paint(color, name) : name) + mark };
   });
   if (total && (o.l || o.s)) {
-    const size = list.reduce((sum, { n }) => sum + (n.dir ? c.fs.dirUsage : c.fs.usage(n)), 0);
+    const size = list.reduce((sum, { n, lost }) => sum + (lost ? 0 : n.dir ? c.fs.dirUsage : c.fs.usage(n)), 0);
     c.out(`total ${c.mac ? size / 512 : o.h ? human(size) : size / 1024}\n`);
   }
   if (!o.l) return c.out(!cells.length ? '' : o.m ? withCommas(cells, c.cols) : c.tty && !o[1] ? columns(cells, c.cols, c.mac) : cells.map((x) => x.show + '\n').join(''));
 
-  const rows = list.map(({ n }) => [
+  const rows = list.map(({ n, lost }) => lost ? [`${n.dir ? 'd' : '-'}?????????`, '?', '?', '?', '?', '?'.padStart(12)] : [
     modeText(n) + (c.os.selinux ? '.' : ''), n.dir ? String(2 + c.fs.list(n).filter((k) => c.mac || k.dir).length) : '1', ...(o.n ? [String(idOf(c.host, n.own)), String(gidOf(c.host, n.grp))] : [n.own, n.grp]),
     o.h ? human(c.fs.size(n), c.mac) : String(c.fs.size(n)), when(n.mtime),
   ]);
@@ -164,9 +169,18 @@ function printList(c, o, list, total) {
 
 /* ── cp와 mv ─────────────────────────────────────────────── */
 
+const UPDATE = { all: 9.3, none: 9.3, 'none-fail': 9.5, older: 9.3 }; // --update=에 적을 수 있는 말과, 그 말이 생긴 버전
+
 function transfer(c, args, mv) {
-  const { o, rest } = options(c, args);
+  const { o, rest, all } = options(c, args);
   const cmd = c.t.name;
+  const { core } = c.os;
+  /* -n, -i, -f는 뒤에 적은 것이 앞에 적은 것을 이긴다 */
+  const last = all.filter(([k]) => 'ni'.includes(k) || (k === 'f' && (mv || c.mac))).at(-1)?.[0];
+  const when = o.u === true ? 'older' : o.u;
+  const words = Object.keys(UPDATE).filter((x) => UPDATE[x] <= core);
+  if (o.u && o.u !== true && !words.includes(o.u)) return c.fail(`${cmd}: invalid argument ‘${when}’ for ‘--update’\nValid arguments are:\n${words.map((x) => `  - ‘${x}’`).join('\n')}\n${hint(cmd)}`);
+  if (o.n && !mv && c.os.family === 'debian' && core >= 9.4) c.err('cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\n'); // 데비안과 우분투가 덧붙인 경고
   if (!rest.length) throw usage(c, 'missing file operand');
   if (rest.length === 1) throw usage(c, `missing destination file operand after '${rest[0]}'`);
   const target = rest.pop();
@@ -174,6 +188,26 @@ function transfer(c, args, mv) {
   const into = tw.ino && c.fs.get(tw.ino).dir;
   if (rest.length > 1 && !into) return c.fail(`${cmd}: target '${target}' is not a directory`);
   if (tw.err === 'ENOTDIR') return c.fail(`${cmd}: failed to access '${target}': ${ERR.ENOTDIR}`, 1, tw);
+  let code = 0;
+  let fails = 0;
+  const no = (text, at) => { fails++; code = c.fail(`${cmd}: ${text}`, 1, at); };
+  /* 이미 있는 것(old)을 그대로 두고 넘어갈 것인가. 넘어간 것을 실패(1)로 알리는지는 버전마다 다르다. */
+  const skip = (old, n, show) => {
+    if (last === 'n' || when === 'none' || when === 'none-fail') {
+      if (when === 'none-fail' || (last === 'n' && mv && core >= 9.2 && core < 9.5)) no(`not replacing '${show}'`);
+      return true;
+    }
+    if (when === 'older' && !old.dir && n.mtime <= old.mtime) return true;
+    if (last !== 'i' || c.ask(`${cmd}: overwrite '${show}'? `)) return false;
+    if (c.mac) c.fail('not overwritten'); else if (core >= 9.2) code = 1;
+    return true;
+  };
+  /* 폴더와 파일은 서로 덮어쓸 수 없다 */
+  const clash = (old, n, p, show) => {
+    if (!old || old.dir === n.dir) return false;
+    no(c.mac && mv ? `cannot move '${p}' to '${show}': ${n.dir ? ERR.ENOTDIR : ERR.EISDIR}` : n.dir ? `cannot overwrite non-directory '${show}' with directory '${p}'` : `cannot overwrite directory '${show}' with non-directory${mv ? '' : ` '${p}'`}`);
+    return true;
+  };
 
   const deep = o.r || o.R || o.a;
   const sources = rest.flatMap((p) => { // 맥의 cp는 폴더 이름이 /로 끝나면 폴더가 아니라 그 안의 것을 복사한다
@@ -182,67 +216,80 @@ function transfer(c, args, mv) {
     c.t.inner = true;
     return c.fs.list(dir).map((k) => p + k.name);
   });
-  let code = 0;
   for (const p of sources) {
     const w = c.walk(p, 'from');
-    const show = into ? `${target.replace(/\/+$/, '')}/${w.name || nameOf(p)}` : target;
-    const no = (text, why, at) => { code = c.fail(`${cmd}: ${c.mac && mv ? `cannot move '${p}' to '${show}': ${why}` : text}`, 1, at); }; // 맥의 mv는 어떤 까닭이든 같은 모양으로 알린다
-    if (w.err) { no(`cannot stat '${p}': ${ERR[w.err]}`, ERR[w.err], w); continue; }
+    const dots = /(^|\/)\.{1,2}\/*$/.exec(p); // docs/. 처럼 끝나면 폴더가 아니라 그 안의 것을 도착할 폴더에 합친다
+    const show = into ? `${target.replace(/\/+$/, '')}/${dots ? '.' : w.name || nameOf(p)}` : target;
+    const stay = (why, at) => no(`cannot move '${p}' to '${show}': ${ERR[why]}`, at);
+    if (w.err) { if (c.mac && mv) stay(w.err, w); else no(`cannot stat '${p}': ${ERR[w.err]}`, w); continue; }
     const n = c.fs.get(w.ino);
-    const dst = into ? { dir: tw.ino, name: w.name, ino: c.fs.kid(c.fs.get(tw.ino), w.name) } : tw;
+    if (mv && dots) { stay('EBUSY'); continue; }
+    const dst = !into || dots ? tw : { dir: tw.ino, name: w.name, ino: c.fs.kid(c.fs.get(tw.ino), w.name) };
     const old = dst.ino && c.fs.get(dst.ino);
 
     if (n.dir && !deep && !mv) { no(`-r not specified; omitting directory '${p}'`); continue; }
     if (old === n && c.mac && mv) { if (dst.name === n.name) continue; } // 맥에서는 대소문자만 다른 이름으로 바꿀 수 있다
     else if (old && old.ino === n.ino) { no(`'${p}' and '${show}' are the same file`); continue; }
-    if (n.dir && dst.dir && isInside(c.fs, dst.dir, n.ino)) {
+    if (n.dir && dst.dir && isInside(c.fs, dst.ino || dst.dir, n.ino)) {
       if (c.mac && !mv) throw new Sim('폴더를 자기 자신 안으로 복사하는 일은 이 실습의 맥에서 지원하지 않아요.');
-      no(mv ? `cannot move '${p}' to a subdirectory of itself, '${show}'` : `cannot copy a directory, '${p}', into itself, '${show}'`, 'Invalid argument');
+      if (c.mac) stay('EINVAL'); else no(mv ? `cannot move '${p}' to a subdirectory of itself, '${show}'` : `cannot copy a directory, '${p}', into itself, '${show}'`);
       continue;
     }
-    if (old && n.dir && !old.dir) { no(`cannot overwrite non-directory '${show}' with directory '${p}'`, ERR.ENOTDIR); continue; }
-    if (old && !n.dir && old.dir) { no(`cannot overwrite directory '${show}' with non-directory${mv ? '' : ` '${p}'`}`, ERR.EISDIR); continue; }
-    if (mv && old && old.dir && old.kids.size) { no(`cannot move '${p}' to '${show}': ${ERR.ENOTEMPTY}`, ERR.ENOTEMPTY); continue; }
-    if (old && (o.n || (o.u && !old.dir && n.mtime <= old.mtime))) continue;
-    if (old && o.i && !c.ask(`${cmd}: overwrite '${show}'? `)) { if (c.mac) c.fail('not overwritten'); continue; }
 
     const missing = dst.dir === null ? 'ENOENT' : !old && !n.dir && /\/$/.test(show) ? 'ENOTDIR' : null;
     const from = c.path(n.ino);
     if (mv) {
-      const why = missing || (stuck(c, n) ? 'EPERM' : c.mayEdit(c.fs.get(n.up)) && c.mayEdit(c.fs.get(dst.dir)) ? null : 'EACCES');
-      if (why) { no(`cannot move '${p}' to '${show}': ${ERR[why]}`, ERR[why], missing === 'ENOENT' && tw); continue; }
+      if (clash(old, n, p, show) || (old && old !== n && skip(old, n, show))) continue;
+      const why = missing || (old && old !== n && old.dir && old.kids.size ? 'ENOTEMPTY' : stuck(c, n) || (old && stuck(c, old)) ? 'EPERM' : c.mayEdit(c.fs.get(n.up)) && c.mayEdit(c.fs.get(dst.dir)) ? null : 'EACCES');
+      if (why) { stay(why, missing === 'ENOENT' && tw); continue; }
       if (old) c.fs.unlink(old.ino);
       c.fs.unlink(n.ino);
       c.fs.link(n.ino, dst.dir, dst.name);
       if (o.v) did(c, `renamed '${p}' -> '${show}'`);
     } else {
-      if (missing) { no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${show}': ${ERR[missing]}`, ERR[missing], missing === 'ENOENT' && tw); continue; }
-      if (!copyNode(c, o, n, dst, p, show, no)) continue;
+      if (missing) { no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${show}': ${ERR[missing]}`, missing === 'ENOENT' && tw); continue; }
+      const before = fails;
+      const done = copyNode(c, o, n, dst, p, show, { no, skip, clash });
+      if (!done || fails > before) continue;
     }
-    c.act(mv ? 'move' : 'copy', { from, to: c.path(c.fs.kid(c.fs.get(dst.dir), dst.name)), over: !!old && old !== n, dir: n.dir });
+    c.act(mv ? 'move' : 'copy', { from, to: into && dots ? c.path(tw.ino) : c.path(c.fs.kid(c.fs.get(dst.dir), dst.name)), over: !!old && old !== n, dir: n.dir });
   }
   return code;
 }
 
-function copyNode(c, o, n, dst, from, to, no) {
-  const old = dst.ino && c.fs.get(dst.ino);
-  if (old && !old.dir && o.u && n.mtime <= old.mtime) return true;
-  if (!c.may(n, 4)) { no(`cannot open '${from}' for reading: ${ERR.EACCES}`); return false; }
-  if (old ? !old.dir && !c.may(old, 2) : !c.mayEdit(c.fs.get(dst.dir))) {
-    no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${to}': ${ERR.EACCES}`);
-    return false;
+/* 파일 하나나 폴더 전체를 복사한다. 새로 만들거나 덮어쓴 것이 있으면 true */
+function copyNode(c, o, n, dst, from, to, ways) {
+  const { no, skip, clash } = ways;
+  let old = dst.ino && c.fs.get(dst.ino);
+  if (clash(old, n, from, to) || (old && !n.dir && skip(old, n, to))) return false;
+  if (!n.dir && !c.may(n, 4)) { no(`cannot open '${from}' for reading: ${ERR.EACCES}`); return false; }
+  const kind = n.dir ? 'directory' : 'regular file';
+  const root = c.who.name === 'root';
+  const keep = !(o.a || o.p) ? null : { mode: n.mode, mtime: n.mtime, ...(root ? { own: n.own, grp: n.grp } : c.who.groups.includes(n.grp) && !(c.mac && n.own !== c.who.name) && { grp: n.grp }) };
+  let away = '';
+  if (old && !n.dir && o.f && !can(old, c.who, 2)) { // -f: 열 수 없는 파일은 지우고 새로 만든다. 지우는 데에는 폴더의 권한이 필요하다
+    if (stuck(c, old) || !c.mayEdit(c.fs.get(old.up))) { no(`cannot remove '${to}': ${stuck(c, old) ? ERR.EPERM : ERR.EACCES}`); return false; }
+    c.fs.unlink(old.ino);
+    old = undefined;
+    away = `removed '${to}'`;
   }
-  const keep = o.a || o.p ? { mode: n.mode, mtime: n.mtime } : { mode: n.mode & ~c.umask };
-  const body = n.dir ? { dir: true, kids: new Map() } : { text: n.text, size: n.size };
-  let ino = dst.ino;
-  if (!old) ino = c.create(dst, { ...body, ...keep });
-  else if (!old.dir) c.fs.set(ino, { ...body, mtime: keep.mtime || Date.now() });
-  if (o.v) did(c, `'${from}' -> '${to}'`);
-  if (!n.dir) return true;
-  return c.fs.list(n).map((k) => {
-    const at = { dir: ino, name: k.name, ino: c.fs.kid(c.fs.get(ino), k.name) };
-    return copyNode(c, o, k, at, `${from}/${k.name}`, `${to}/${k.name}`, no);
-  }).every(Boolean);
+  if (old ? !old.dir && !c.may(old, 2) : !c.mayEdit(c.fs.get(dst.dir))) { no(`cannot create ${kind} '${to}': ${ERR.EACCES}`); return false; }
+  const ino = old ? old.ino : c.create(dst, { ...(n.dir ? { dir: true, kids: new Map() } : { text: '' }), mode: n.mode & ~c.umask });
+  if (!n.dir) c.fs.set(ino, { text: n.text, size: n.size, mtime: Date.now() });
+  if (o.v && !(old && n.dir)) did(c, `'${from}' -> '${to}'`);
+  if (o.v && away) did(c, away);
+  let done = !old || !n.dir;
+  if (n.dir && !c.may(n, 4)) no(`cannot access '${from}': ${ERR.EACCES}`);
+  else if (n.dir) {
+    for (const k of c.fs.list(n)) {
+      const at = { dir: ino, name: k.name, ino: c.fs.kid(c.fs.get(ino), k.name) };
+      if (!c.may(n, 1)) no(`cannot stat '${from}/${k.name}': ${ERR.EACCES}`);
+      else if (copyNode(c, o, k, at, `${from}/${k.name}`, `${to}/${k.name}`, ways)) done = true;
+    }
+  }
+  if (keep && old && old.own !== c.who.name && !root) no(`preserving times for '${to}': ${ERR.EPERM}`); // 남의 파일이면 내용만 바뀐다
+  else if (keep) c.fs.set(ino, keep);
+  return done;
 }
 
 /* ── head와 tail ─────────────────────────────────────────── */
@@ -321,8 +368,14 @@ function newMode(spec, n, umask) {
 function eachTarget(c, o, paths, change) {
   let code = 0;
   const visit = (n, show) => {
-    if (!change(n, show)) { code = 1; return; }
-    if (o.R && n.dir) c.fs.list(n).forEach((k) => visit(k, `${show}/${k.name}`));
+    if (!change(n, show)) code = 1;
+    if (!o.R || !n.dir) return;
+    const now = c.fs.get(n.ino); // 방금 바꾼 권한 때문에 그 아래로 더 들어가지 못할 수도 있다
+    if (!c.may(now, 4)) code = c.fail(`${c.t.name}: cannot read directory '${show}': ${ERR.EACCES}`);
+    else for (const k of c.fs.list(now)) {
+      if (c.may(now, 1)) visit(k, `${show}/${k.name}`);
+      else code = c.fail(`${c.t.name}: cannot access '${show}/${k.name}': ${ERR.EACCES}`);
+    }
   };
   for (const p of paths) {
     const w = c.walk(p, 'target');
@@ -363,7 +416,7 @@ const CMDS = {
       const no = (why, code, at) => c.fail(`${c.r.bash}: cd: ${why}`, code, at);
       const { rest } = options(c, args, (k) => new Usage(`${c.r.bash}: cd: -${k}: invalid option\ncd: usage: cd [-L|[-P [-e]] [-@]] [dir]`));
       if (rest.length > 1) return no('too many arguments');
-      const home = Shell.home(c.host, c.s.user);
+      const home = Shell.home(c.host, c.who.name);
       let p = rest[0] ?? home;
       if (p === '-') {
         if (!c.s.old && !c.mac) return no('OLDPWD not set');
@@ -399,15 +452,20 @@ const CMDS = {
         return o.r ? list.reverse() : list;
       };
       let first = true;
-      const visit = ({ n, show }) => {
-        if (!c.may(n, 4)) { code = c.fail(`ls: cannot open directory '${show}': ${ERR.EACCES}`, 2); return; }
-        const list = c.fs.list(n).filter((k) => o.a || o.A || k.name[0] !== '.').map((k) => ({ n: k, show: k.name }));
+      const visit = ({ n, show }, inner) => {
+        if (!c.may(n, 4)) { const bad = c.fail(`ls: cannot open directory '${show}': ${ERR.EACCES}`, inner === true ? 1 : 2); code = Math.max(code, bad); return; }
+        let list = c.fs.list(n).filter((k) => o.a || o.A || k.name[0] !== '.').map((k) => ({ n: k, show: k.name }));
         if (o.a) list.push({ n, show: '.' }, { n: c.fs.get(n.up), show: '..' });
+        if (list.length && !can(n, c.who, 1) && (o.l || o.s || o.S || o.t || (c.tty && !c.mac))) { // 폴더에 r만 있고 x가 없으면 이름은 알아도 크기나 권한은 알아낼 수 없다
+          for (const x of list) { c.may(n, 1); c.fail(c.mac ? `ls: ${x.show}: ${ERR.EACCES}` : `ls: cannot access '${show}/${x.show}': ${ERR.EACCES}`); }
+          code ||= 1;
+          list = c.mac ? [] : list.map((x) => ({ ...x, lost: true }));
+        }
         if (rest.length > 1 || (o.R && !(c.mac && first))) c.out(`${first ? '' : '\n'}${show}:\n`);
         first = false;
         printList(c, o, sort(list), true);
         c.act('list', { path: c.path(n.ino), names: list.map((x) => x.show).filter((x) => x !== '.' && x !== '..'), all: !!(o.a || o.A), long: !!o.l });
-        if (o.R) list.filter((x) => x.n.dir && x.show !== '.' && x.show !== '..').forEach((x) => visit({ n: x.n, show: `${show}/${x.show}` }));
+        if (o.R) list.filter((x) => x.n.dir && !x.lost && x.show !== '.' && x.show !== '..').forEach((x) => visit({ n: x.n, show: `${show}/${x.show}` }, true));
       };
       if (files.length) {
         printList(c, o, sort(files));
@@ -465,9 +523,9 @@ const CMDS = {
         const w = c.walk(p, 'new');
         const n = w.ino && c.fs.get(w.ino);
         if (!n && o.c && w.err === 'ENOENT') continue;
-        const err = n ? (c.may(n, 2) ? null : 'EACCES')
+        const err = n ? (n.own === c.who.name || c.may(n, 2) ? null : 'EACCES') // 시각은 파일의 소유자라면 쓰기 권한이 없어도 바꿀 수 있다
           : w.err !== 'ENOENT' || w.dir === null || p.endsWith('/') ? w.err : c.mayEdit(c.fs.get(w.dir)) ? null : 'EACCES';
-        if (err) { code = c.fail(`touch: cannot touch '${p}': ${ERR[err]}`, 1, w); continue; }
+        if (err) { code = c.fail(`touch: ${!n && w.dir !== null && p.endsWith('/') ? 'setting times of' : 'cannot touch'} '${p}': ${ERR[err]}`, 1, w); continue; }
         if (n) c.fs.set(n.ino, { mtime: Date.now() });
         c.act(n ? 'touch' : 'new', { path: c.path(n ? n.ino : c.create(w, { text: '' })) });
       }
@@ -530,7 +588,7 @@ const CMDS = {
       const drop = (p, up) => {
         const w = c.walk(p, 'gone');
         const n = w.ino && c.fs.get(w.ino);
-        const err = w.err || (!n.dir ? 'ENOTDIR' : n.kids.size ? 'ENOTEMPTY' : c.mayEdit(c.fs.get(n.up)) ? null : 'EACCES');
+        const err = w.err || (/(^|\/)\.\/*$/.test(p) ? 'EINVAL' : !n.dir ? 'ENOTDIR' : n.kids.size ? 'ENOTEMPTY' : c.mayEdit(c.fs.get(n.up)) ? null : 'EACCES');
         if (o.v) did(c, `rmdir: removing directory, '${p}'`);
         if (err) { code = c.fail(`rmdir: failed to remove ${up ? 'directory ' : ''}'${p}': ${ERR[err]}`, 1, w); return; }
         c.act('del', { path: c.path(n.ino), dir: true });
@@ -664,12 +722,16 @@ const CMDS = {
       let code = 0;
       const hits = [];
       const seen = [];
-      const visit = (n, show, name, depth) => {
+      const deeper = args.some((a) => /^-(empty|m(time|min)|user|group|newer|size)$/.test(a)); // 이름과 종류 말고도 알아야 하는 조건
+      const visit = (n, show, name, depth, up) => {
         seen.push(c.path(n.ino));
+        const shut = up && !can(up, c.who, 1); // 폴더에 x가 없으면 그 안의 것은 이름과 종류만 안다
+        const no = () => { if (shut) c.may(up, 1); code = c.fail(`find: ‘${show}’: ${ERR.EACCES}`); };
+        if (shut && deeper) { no(); return; }
         if (depth >= min && tests.every((t) => t(n, name, show))) { hits.push(c.path(n.ino)); c.out(show + '\n'); }
         if (!n.dir || depth >= max) return;
-        if (!c.may(n, 4)) { code = c.fail(`find: ‘${show}’: ${ERR.EACCES}`); return; }
-        c.fs.list(n).forEach((k) => visit(k, (show.endsWith('/') ? show : show + '/') + k.name, k.name, depth + 1));
+        if (shut || !c.may(n, 4)) { no(); return; }
+        c.fs.list(n).forEach((k) => visit(k, (show.endsWith('/') ? show : show + '/') + k.name, k.name, depth + 1, n));
       };
       for (const p of starts) {
         const w = c.walk(p, 'look');
@@ -704,7 +766,10 @@ const CMDS = {
         const visit = (n, show) => {
           if (!c.may(n, 4)) { bad = c.fail(`grep: ${show}: ${ERR.EACCES}`); return; }
           if (!n.dir) files.push({ name: show, text: n.text, path: c.path(n.ino) });
-          else c.fs.list(n).forEach((k) => visit(k, (show && !show.endsWith('/') ? show + '/' : show) + k.name));
+          else for (const k of c.fs.list(n)) {
+            const at = (show && !show.endsWith('/') ? show + '/' : show) + k.name;
+            if (c.may(n, 1)) visit(k, at); else bad = c.fail(`grep: ${at}: ${ERR.EACCES}`);
+          }
         };
         for (const p of paths.length ? paths : ['.']) {
           const w = c.walk(p, 'look');
@@ -949,7 +1014,10 @@ const CMDS = {
       const visit = (n, show, depth) => {
         let sum = n.dir ? c.fs.dirUsage : c.fs.usage(n);
         if (n.dir && !c.may(n, 4)) code = c.fail(`du: cannot read directory '${show}': ${ERR.EACCES}`);
-        else if (n.dir) for (const k of c.fs.list(n)) sum += visit(k, (show.endsWith('/') ? show : show + '/') + k.name, depth + 1);
+        else if (n.dir) for (const k of c.fs.list(n)) {
+          const at = (show.endsWith('/') ? show : show + '/') + k.name;
+          if (c.may(n, 1)) sum += visit(k, at, depth + 1); else code = c.fail(`du: cannot access '${at}': ${ERR.EACCES}`);
+        }
         if (depth === 0 || ((n.dir || o.a) && depth <= max)) {
           rows.push({ path: show, at: c.path(n.ino), size: sum });
           c.out(`${size(sum)}\t${show}\n`);
@@ -973,11 +1041,13 @@ const CMDS = {
     run(args, c) {
       const { o, rest } = options(c, args);
       if (!rest.length) return c.fail('usage: ssh [user@]host', 255);
-      const [name, user = o.l || c.s.user] = rest[0].split('@').reverse();
+      const [name, user = o.l || c.who.name] = rest[0].split('@').reverse();
       const host = c.w.hosts[name];
       if (!host) return c.fail(`ssh: Could not resolve hostname ${name}: Name or service not known`, 255);
       if (o.p && o.p !== '22') return c.fail(`ssh: connect to host ${name} port ${o.p}: Connection refused`, 255);
-      if (!host.users[user]) return c.fail(`${user}@${name}: Permission denied (publickey,password).`, 255);
+      if (user !== c.s.user || !host.users[user]) return c.fail(`${user}@${name}: Permission denied (publickey,password).`, 255); // 접속 열쇠는 내 계정에만 등록되어 있다
+      if (rest.length > 1) throw new Sim(`접속하면서 명령까지 실행하는 방법은 지원하지 않아요. 먼저 ssh ${rest[0]}로 접속한 다음 명령을 입력하세요.`);
+      if (!c.tty || c.up || c.t.in !== null) throw new Sim('ssh는 다른 명령과 잇지 않고 혼자 쓰는 것만 지원해요.');
       c.act('ssh', { from: c.s.host, to: name });
       c.w.tabs[c.w.tab].stack.push({ host: name, user, cwd: host.fs.at(Shell.home(host, user)).ino, old: null });
       c.out(`Last login: ${new Date(Date.now() - DAY).toString().slice(0, 24)} from 10.0.0.5\n`);
@@ -985,14 +1055,23 @@ const CMDS = {
   },
 
   exit: {
-    ko: '접속 끝내기', gist: '지금 셸을 끝내고 나가요.',
+    ko: '접속 끝내기', gist: '지금 셸을 끝내고 나가요.', label: () => '끝날 때 남길 번호',
     run(args, c) {
       const { stack } = c.w.tabs[c.w.tab];
-      c.out(c.mac ? '\n[Process completed]\n' : 'logout\n');
-      if (stack.length === 1) { c.r.ui.closed = true; return 0; }
-      const { host } = stack.pop();
-      c.out(`Connection to ${host} closed.\n`);
-      c.act('ssh', { from: host, to: c.s.host, back: true });
+      const [n] = args;
+      const word = n !== undefined && !/^[-+]?\d+$/.test(n);
+      if (args.length > 1 && !word) return c.fail(`${c.r.zsh ? '' : c.r.bash + ': '}exit: too many arguments`);
+      const mine = !c.up && c.fd[1] !== 'pipe' && c.t.in === null; // 스크립트나 파이프 속이 아니라 지금 쓰는 셸을 끝내는가
+      if (mine) c.out(c.mac ? '\n[Process completed]\n' : c.r.login ? 'logout\n' : 'exit\n');
+      if (word && !c.r.zsh) c.fail(`${c.r.bash}: exit: ${n}: numeric argument required`);
+      const code = n === undefined ? c.r.code : word ? (c.r.zsh ? 0 : 2) : n & 255;
+      if (mine && stack.length === 1) c.r.ui.closed = true;
+      else if (mine) {
+        const { host } = stack.pop();
+        c.out(`Connection to ${host} closed.\n`);
+        c.act('ssh', { from: host, to: c.s.host, back: true });
+      }
+      throw new Exit(code);
     },
   },
 

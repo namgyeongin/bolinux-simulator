@@ -10,6 +10,8 @@ const ERR = {
   EPERM: 'Operation not permitted',
   EEXIST: 'File exists',
   ENOTEMPTY: 'Directory not empty',
+  EINVAL: 'Invalid argument',
+  EBUSY: 'Device or resource busy',
 };
 
 const SYS_DIRS = 'bin boot dev etc lib media mnt opt proc root run sbin srv sys tmp usr var Applications Library System Volumes cores private'.split(' '); // 뒤의 여섯은 맥에만 있다

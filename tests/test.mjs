@@ -300,7 +300,7 @@ for (const [line, part, want] of [
 const logged = outWords('2026-01-02 03:04:05 ERROR payment timeout', { cmds: ['tail'], files: [], names: new Map() }, false);
 check('로그에서 ERROR', /오류/.test(pick(logged, '2026-01-02 03:04:05 ERROR payment timeout', 'ERROR', true)), true);
 
-for (const file of ['courses', 'mac', 'distro', 'options']) (await import(`./${file}.mjs`)).default({ app, check, run, world, pick });
+for (const file of ['courses', 'mac', 'distro', 'options', 'engine']) (await import(`./${file}.mjs`)).default({ app, check, run, world, pick });
 console.log(fails.join('\n'));
 console.log(`${pass}개 통과, ${fails.length}개 실패`);
 process.exitCode = fails.length ? 1 : 0;

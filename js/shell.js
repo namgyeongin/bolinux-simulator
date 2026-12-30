@@ -14,6 +14,10 @@ class Need extends Error {    // 입력이 더 필요함: more(다음 줄), ask(
   constructor(kind, open = '') { super(kind); Object.assign(this, { kind, open }); } // open 아직 닫히지 않은 것. zsh는 이것을 다음 줄 앞에 보여준다
 }
 
+class Exit extends Error {    // exit: 지금 셸을 여기서 끝낸다
+  constructor(code) { super('exit'); this.code = code; }
+}
+
 /* ── 1. 한 줄을 토큰으로 나누기 ───────────────────────────── */
 
 const OPS = /^(2>&1|&>|2>>|2>|>>|<<|&&|\|\||[|;<>&()])/;
@@ -104,6 +108,9 @@ const globText = (s, flags) => globRe([...s].map((c) => ({ c })), flags);
 
 /* ── 3. 실행 ─────────────────────────────────────────────── */
 
+/* 실제 셸에는 있지만 이 실습에는 값이 없는 변수. 정말 없는 변수처럼 빈 글로 바꾸면 오해하므로 따로 알린다. */
+const REAL_VARS = 'PATH LANG LANGUAGE LC_ALL TERM PS1 PS2 IFS UID EUID PPID RANDOM SECONDS LINENO SHLVL BASH BASH_VERSION ZSH_VERSION HOSTTYPE MACHTYPE OSTYPE COLUMNS LINES HISTFILE HISTSIZE HISTFILESIZE HISTCONTROL MAIL LS_COLORS LESSOPEN TMPDIR XDG_RUNTIME_DIR XDG_SESSION_ID SSH_CLIENT SSH_CONNECTION SSH_TTY'.split(' ');
+
 const Shell = {
   sess: (w) => w.tabs[w.tab].stack.at(-1),
   host: (w) => w.hosts[Shell.sess(w).host],
@@ -111,11 +118,12 @@ const Shell = {
   cwd: (w) => Shell.fs(w).path(Shell.sess(w).cwd),
   home: ({ os }, user) => (os === 'mac' ? (user === 'root' ? '/var/root' : '/Users/' + user) : user === 'root' ? '/root' : '/home/' + user),
   who: (w, name = Shell.sess(w).user) => ({ name, groups: Shell.host(w).users[name] }),
+  tabs: (w) => w.tabs.map((t) => ({ stack: t.stack.map((s) => ({ ...s })) })),
 
   copy: (w) => ({
     ...w,
     hosts: Object.fromEntries(Object.entries(w.hosts).map(([k, h]) => [k, { ...h, fs: h.fs.clone() }])),
-    tabs: w.tabs.map((t) => ({ stack: t.stack.map((s) => ({ ...s })) })),
+    tabs: Shell.tabs(w),
   }),
 
   /* 채점에서 두 명령이 같은 뜻인지 비교할 때 쓴다: 띄어쓰기와 따옴표 차이는 무시한다. */
@@ -130,7 +138,8 @@ const Shell = {
       r.line(line);
     } catch (e) {
       if (e instanceof Need) return { line, was: world, world, out: r.out, pipes: [], need: e.kind, open: e.open };
-      throw e;
+      if (!(e instanceof Exit)) throw e;
+      r.code = e.code;
     }
     r.w.code = r.code;
     return { line, was: world, world: r.w, out: r.out, pipes: r.pipes, code: r.code, sim: r.sim, syntax: r.syntax, ...r.ui };
@@ -159,7 +168,10 @@ class Runner {
       throw e;
     }
     let go = true;
+    const deep = () => this.w.tabs[this.w.tab].stack.length;
+    const from = deep();
     for (const { pipe, next } of list) {
+      if (go && deep() > from) return this.limit('접속한 뒤에 이어서 적은 명령은 실행하지 않았어요. 실제로는 접속을 끝내고 돌아온 뒤에 실행돼요.');
       if (go) this.pipe(pipe);
       go = next === '&&' ? this.code === 0 : next === '||' ? this.code !== 0 : true;
     }
@@ -169,8 +181,11 @@ class Runner {
   get os() { return osOf(Shell.host(this.w)); }
   get mac() { return !!this.os.mac; }
   get zsh() { return this.mac && !this.depth; } // 맥에서도 스크립트는 bash가 실행한다
+  get who() { return this.script?.who ?? Shell.who(this.w); } // 스크립트는 부른 명령의 계정으로 움직인다: sudo bash a.sh
+  get login() { return !this.depth && (this.mac || this.bash[0] === '-' || this.w.tabs[this.w.tab].stack.length > 1); } // 로그인해서 연 셸인가
   limit(text) { this.sim = text; this.out.push({ fd: 'sim', s: text }); this.code = 1; }
 
+  /* |로 이은 명령은 저마다 따로 띄운 셸(하위 셸)에서 실행된다. 그 안의 cd와 exit는 지금 셸에 남지 않는다. zsh만 마지막 명령을 지금 셸에서 실행한다. */
   pipe(cmds) {
     let stdin = null; // null이면 키보드(터미널)
     // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳, why 처음 난 오류의 원인, help 명령을 실행하지 않고 도움말만 보여줬는가
@@ -181,6 +196,9 @@ class Runner {
     for (const [i, cmd] of cmds.entries()) {
       const t = { name: '', argv: [], words: cmd.words, redirs: cmd.redirs, walks: [], acts: [], in: stdin, out: '', err: '', put: '', piped: '', code: 0, next: cmds.slice(i + 1) };
       traces.push(t);
+      const apart = cmds.length > 1 && !(this.zsh && i === cmds.length - 1);
+      const tabs = Shell.tabs(this.w);
+      let end;
       const c = new Ctx(this, t, i < cmds.length - 1 ? 'pipe' : 'tty');
       try {
         if (/^[A-Za-z_]\w*=/.test(cmd.words[0]?.raw)) throw new Sim('변수 만들기(이름=값)는 지원하지 않아요.');
@@ -192,15 +210,24 @@ class Runner {
         if (e instanceof Usage) { // zsh가 명령을 실행하기 전에 멈췄다
           t.name = cmd.words[0]?.raw || '';
           if (e.message) c.fail(e.message);
+        } else if (e instanceof Exit) {
+          t.code = e.code;
+          if (!apart) end = e;
         } else if (e instanceof Sim) {
           t.sim = e.message;
           this.limit(e.message);
           break;
         } else throw e;
       }
+      if (apart) this.w.tabs = tabs;
       stdin = t.piped;
       this.code = t.code;
+      if (end) { this.close(traces, from); throw end; }
     }
+    this.close(traces, from);
+  }
+  /* 묶음이 끝난 뒤의 상태와, 그동안 화면에 나온 표준 출력을 적어 둔다. */
+  close(traces, from) {
     traces.b = this.snap();
     traces.out = this.out.slice(from).filter((o) => o.fd === 1).map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '');
   }
@@ -221,14 +248,23 @@ class Runner {
 
   /* 단어 하나를 실제 인수들로 펼친다: ~, $변수, 와일드카드 */
   expand(word) {
-    const user = Shell.sess(this.w).user;
-    const vars = { HOME: Shell.home(Shell.host(this.w), user), USER: user, PWD: Shell.cwd(this.w), HOSTNAME: Shell.host(this.w).name, SHELL: this.mac ? '/bin/zsh' : '/bin/bash', '?': String(this.code) };
+    const { name } = this.who;
+    const { old } = Shell.sess(this.w);
+    const vars = {
+      HOME: Shell.home(Shell.host(this.w), name), USER: name, LOGNAME: name, PWD: Shell.cwd(this.w), OLDPWD: old ? Shell.fs(this.w).path(old) : '',
+      HOSTNAME: Shell.host(this.w).name, SHELL: this.mac ? '/bin/zsh' : '/bin/bash', '?': String(this.code), 0: this.file || this.bash,
+    };
+    const value = (v) => {
+      if (REAL_VARS.includes(v)) throw new Sim(`$${v}는 실제 셸에 값이 있는 변수지만, 이 실습에는 들어 있지 않아요.`);
+      if (/^[@#$!*]$/.test(v) || (this.depth && /^[1-9]$/.test(v))) throw new Sim(`$${v}처럼 셸이 채워 주는 값은 지원하지 않아요.`);
+      return vars[v] ?? '';
+    };
     const chars = [];
     word.parts.forEach(({ t, q }, i) => {
       if (q !== 1 && /`|\$\(/.test(t)) throw new Sim('명령 치환 $( )은 지원하지 않아요.');
       if (q === 0 && /\{[^{}]*(,|\.\.)[^{}]*\}/.test(t)) throw new Sim('중괄호 묶음 {a,b}은 지원하지 않아요. 이름을 하나씩 띄어 적어 주세요.');
       if (q === 0 && i === 0) t = t.replace(/^~(?=\/|$)/, vars.HOME);
-      if (q !== 1) t = t.replace(/\$(\w+|\?)|\$\{(\w+)\}/g, (_, a, b) => vars[a || b] ?? '');
+      if (q !== 1) t = t.replace(/\$([a-zA-Z_]\w*|[\d?@#$!*])|\$\{(\w+)\}/g, (_, a, b) => value(a || b));
       for (const c of t) chars.push({ c, lit: q !== 0 });
     });
     const text = chars.map((x) => x.c).join('');
@@ -241,7 +277,7 @@ class Runner {
 
   glob(chars) {
     const fs = Shell.fs(this.w);
-    const who = Shell.who(this.w);
+    const { who } = this;
     const segs = [[]];
     for (const x of chars) x.c === '/' ? segs.push([]) : segs.at(-1).push(x);
     const abs = chars[0].c === '/';
@@ -272,7 +308,7 @@ class Ctx {
     this.r = runner;
     this.t = t;
     this.fd = { 1: sink, 2: 'err' }; // 통로마다 지금 향하는 곳: 'tty' 바깥의 표준 출력, 'err' 바깥의 표준 오류, 'pipe' 다음 명령, 숫자 파일
-    this.who = Shell.who(runner.w);
+    this.who = runner.who;
     this.up = runner.script; // 스크립트 안에서 실행 중이면 바깥 명령의 Ctx. 출력은 바깥 명령을 거쳐 나간다.
   }
   get w() { return this.r.w; }
@@ -281,7 +317,7 @@ class Ctx {
   get fs() { return this.host.fs; }
   get os() { return this.r.os; }
   get mac() { return this.r.mac; }
-  get umask() { return this.os.umask; } // 새로 만들 때 끄는 권한
+  get umask() { return this.os.umask | (this.who.name === 'root' || this.who.name !== this.s.user ? 0o022 : 0); } // 새로 만들 때 끄는 권한. root와 sudo는 어디서나 022를 끈다
   get tty() { return this.fd[1] === 'tty' && (!this.up || this.up.tty); }
   get cols() { return this.r.io.cols || 80; }
 
@@ -314,16 +350,20 @@ class Ctx {
   /* 터미널에서 y/n을 묻는다. 답이 아직 없으면 실행을 멈추고, 답을 받은 뒤 처음부터 다시 계산한다. */
   ask(q) {
     this.r.out.push({ fd: 2, s: localErr(q, this) });
+    if (!this.typed) return /^y/i.test((this.answers ||= chunks(this.stdin())).shift()); // 앞 명령이 넘겨준 글에서 한 줄씩 답을 읽는다
     const answer = (this.r.io.answers || [])[this.r.asked++];
     if (answer === undefined) throw new Need('ask');
     this.r.out.push({ fd: 'in', s: answer + '\n' });
     return /^y/i.test(answer);
   }
-  /* 앞 명령이나 < 로 받은 입력. 둘 다 없으면 키보드 입력을 기다린다. */
+  get typed() { return this.t.in === null && (!this.up || this.up.typed); } // 입력이 키보드에 이어져 있는가
+  /* 앞 명령이나 < 로 받은 입력. 둘 다 없으면 바깥 스크립트의 입력을, 그것도 없으면 키보드 입력을 기다린다. 한 번 끝까지 읽으면 더 나올 것이 없다. */
   stdin() {
+    if (this.t.eof) return '';
+    this.t.eof = true;
     if (this.t.in !== null) return this.t.in;
-    if (this.r.io.stdin === undefined) throw new Need('stdin');
-    return (this.t.in = this.r.io.stdin);
+    if (!this.up && this.r.io.stdin === undefined) throw new Need('stdin');
+    return (this.t.in = this.up ? this.up.stdin() : this.r.io.stdin);
   }
 
   walk(path, role) {
@@ -367,12 +407,12 @@ class Ctx {
       if (op === '<') {
         if (w.err) return bad(ERR[w.err], w);
         if (!this.may(n, 4)) return bad(ERR.EACCES);
-        this.t.in = n.text;
+        this.t.in = n.text ?? ''; // 폴더도 열리기는 한다. 읽으려고 할 때 명령이 오류를 낸다
         this.t.from = this.path(n.ino);
         continue;
       }
       if (w.err && (w.err !== 'ENOENT' || w.dir === null)) return bad(ERR[w.err], w);
-      if (n && n.dir) return bad(ERR.EISDIR);
+      if (n ? n.dir : name.endsWith('/')) return bad(ERR.EISDIR);
       if (n ? !this.may(n, 2) : !this.mayEdit(this.fs.get(w.dir))) return bad(ERR.EACCES);
       const ino = n ? n.ino : this.create(w, { text: '' });
       const how = op.endsWith('>>') ? '>>' : '>';
@@ -388,7 +428,8 @@ class Ctx {
     if (!argv.length) return 0;
     const low = argv[0].toLowerCase();
     const full = aliasOf(argv[0], this.os);
-    const [name, ...args] = full ? [...full.split(' '), ...argv.slice(1)]
+    if (low === 'logout' && !this.r.login) return this.fail(`${this.r.bash}: logout: not login shell: use \`exit'`);
+    const [name, ...args] = low === 'logout' ? ['exit', ...argv.slice(1)] : full ? [...full.split(' '), ...argv.slice(1)]
       : this.mac && CMDS[low] && !['cd', 'exit', 'history'].includes(low) ? [low, ...argv.slice(1)] : argv; // 맥은 명령도 파일이라 대문자로 써도 찾는다
     this.t.name = name;
     if (name.includes('/')) return this.script(name, true);
@@ -426,14 +467,19 @@ class Ctx {
     if ((needX && !this.may(n, 1)) || !this.may(n, 4)) return bad(ERR.EACCES, 126);
     this.act('run', { path: this.path(n.ino) });
     if (this.r.depth > 4) throw new Sim('스크립트가 자기 자신을 계속 부르고 있어 멈췄어요.');
-    const { cwd, old } = this.s;
-    const outer = this.r.script;
-    this.r.script = this;
+    const tabs = Shell.tabs(this.w);
+    const { script, file } = this.r;
+    Object.assign(this.r, { script: this, file: name, code: 0 });
     this.r.depth++;
-    for (const line of n.text.split('\n')) this.r.line(line);
+    try {
+      for (const line of n.text.split('\n')) this.r.line(line);
+    } catch (e) {
+      if (!(e instanceof Exit)) throw e;
+      this.r.code = e.code; // exit는 스크립트만 끝낸다
+    }
     this.r.depth--;
-    this.r.script = outer;
-    Object.assign(this.s, { cwd, old }); // 스크립트 안의 cd는 밖으로 새지 않는다
+    Object.assign(this.r, { script, file });
+    this.w.tabs = tabs; // 스크립트 안의 cd는 밖으로 새지 않는다
     return this.r.code;
   }
 }
