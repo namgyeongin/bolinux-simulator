@@ -11,6 +11,7 @@
  * 장면 함수는 box 안을 '시작 모습'으로 그리고, 단계 목록 [{ say 설명, run 동작, commit? }]을 돌려준다.
  * commit이 붙은 단계에서 탐색기 화면도 명령 후의 모습으로 바뀐다. */
 
+const SPEED = 1.15; // 재생 속도. 모든 움직임과 기다림에 똑같이 적용된다
 const EASE = 'cubic-bezier(.22,.8,.24,1)';
 const SPRING = 'cubic-bezier(.34,1.5,.64,1)';
 const ticks = (s) => '`' + s + '`';
@@ -119,7 +120,7 @@ class Motion {
     const last = frames.at(-1);
     if (this.fast) { Object.assign(node.style, last); return undefined; }
     return new Promise((done) => {
-      const a = node.animate(frames, { duration: ms, delay, easing: ease, fill: 'both' });
+      const a = node.animate(frames, { duration: ms / SPEED, delay: delay / SPEED, easing: ease, fill: 'both' });
       this.live.add(a);
       a.onfinish = () => { Object.assign(node.style, last); a.cancel(); this.live.delete(a); done(); };
     });
