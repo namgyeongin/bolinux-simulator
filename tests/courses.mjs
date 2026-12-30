@@ -1,9 +1,11 @@
 // 모든 단계를 실제로 풀어 본다. test.mjs가 불러 쓴다.
+
+/* 긁은 글자의 뜻: 조각의 자리가 실제 글자와 맞고, 뜻이 깨지지 않는가 */
+export const sound = (text, words) => words.every((p) => text.slice(p.from, p.to) === p.word && p.note && !/undefined|null|NaN/.test(p.note) && (p.note.match(/`/g) || []).length % 2 === 0);
+
 export default function testCourses({ app, check }) {
   const { COURSES, Fs, Lesson, Shell, coach, lineWords, outWords, sourceOf, waysFor } = app;
 
-  /* 긁은 글자의 뜻: 조각의 자리가 실제 글자와 맞고, 뜻이 깨지지 않는가 */
-  const sound = (text, words) => words.every((p) => text.slice(p.from, p.to) === p.word && p.note && !/undefined|null|NaN/.test(p.note) && (p.note.match(/`/g) || []).length % 2 === 0);
   /* 폴더나 파일을 눌렀을 때 알려 주는 명령: 그대로 입력하면 정말 실행되는가 */
   const tried = new Set();
   const tryWays = (where, world) => {
@@ -72,6 +74,7 @@ export default function testCourses({ app, check }) {
   }
 
   for (const [id, course] of Object.entries(COURSES)) check(`${id} 자유 실습이 열린다`, Shell.run(Lesson.start(course, course.free, {}), 'ls').code, 0);
+  tryWays('basic 맥', Lesson.start({ ...COURSES.basic, ...COURSES.basic.free.mac }, COURSES.basic.free, {}));
 
   /* 기획서.md 4장 대표 미션의 판정 표 */
   const unit = COURSES.basic.units[1];

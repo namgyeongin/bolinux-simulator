@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['fs', 'shell', 'commands', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
+const files = ['fs', 'shell', 'commands', 'mac', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
 const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor })`);
 const { Fs, F, D, Shell } = app;
@@ -268,7 +268,7 @@ for (const [line, part, want] of [
 const logged = outWords('2026-01-02 03:04:05 ERROR payment timeout', { cmds: ['tail'], files: [], names: new Map() }, false);
 check('로그에서 ERROR', /오류/.test(pick(logged, '2026-01-02 03:04:05 ERROR payment timeout', 'ERROR', true)), true);
 
-await import('./courses.mjs').then((m) => m.default({ app, check, run }));
+for (const file of ['courses', 'mac']) (await import(`./${file}.mjs`)).default({ app, check, run, pick });
 console.log(fails.join('\n'));
 console.log(`${pass}개 통과, ${fails.length}개 실패`);
 process.exitCode = fails.length ? 1 : 0;

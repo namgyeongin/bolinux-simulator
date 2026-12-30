@@ -38,7 +38,7 @@ function completion(world, before) {
 
   const fs = Shell.fs(world);
   const who = Shell.who(world);
-  const w = fs.walk(bare(prefix).replace(/^~(?=\/)/, Shell.home(who.name)) || '.', Shell.sess(world).cwd, who);
+  const w = fs.walk(bare(prefix).replace(/^~(?=\/)/, Shell.home(Shell.host(world), who.name)) || '.', Shell.sess(world).cwd, who);
   const dir = w.ino && fs.get(w.ino);
   if (!dir || !dir.dir || !can(dir, who, 4)) return found([]);
   const onlyDirs = /(^|[|;&])\s*(cd|rmdir)\s+$/.test(head);
@@ -121,7 +121,7 @@ class Terminal {
     this.draw();
     this.el.scrollTop = this.el.scrollHeight;
   }
-  prompt() { return { line: this.host.prompt(), more: '&gt; ' }[this.mode] || ''; }
+  prompt() { return { line: this.host.prompt(), more: `${Shell.host(this.host.world()).os === 'mac' ? this.open : ''}&gt; ` }[this.mode] || ''; }
 
   draw() {
     const { value, selectionStart: at } = this.key;
@@ -156,6 +156,7 @@ class Terminal {
       skip = Math.max(0, skip - s.length);
     }
     this.job.shown = res.out.reduce((n, o) => n + o.s.length, 0);
+    this.open = res.open;
     if (res.need) return this.ready(res.need);
     if (res.follow) return this.follow(res.follow);
     this.ready();

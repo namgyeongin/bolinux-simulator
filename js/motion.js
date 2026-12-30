@@ -26,7 +26,7 @@ const arc = (A, B, lift, [s0, s1] = [1, 1]) => Array.from({ length: 17 }, (_, i)
 });
 
 /* 명령 해부 띠: 조각마다 뜻을 붙여 보여준다. 가이드와 모션 머리글이 함께 쓴다. */
-const tokensHtml = (line) => anatomy(line).map(({ raw, kind, note }) => `<span class="tk ${kind}"><code>${esc(raw)}</code><em>${esc(note)}</em></span>`).join('');
+const tokensHtml = (line, mac) => anatomy(line, mac).map(({ raw, kind, note }) => `<span class="tk ${kind}"><code>${esc(raw)}</code><em>${esc(note)}</em></span>`).join('');
 
 class Motion {
   /* show('a' | 'b')는 탐색기를 명령 전이나 후의 모습으로 맞춘다. end()는 끝까지 재생했을 때 불린다. all이면 설명을 모두 펼쳐 둔다. */
@@ -52,10 +52,10 @@ class Motion {
     this.spread(all);
   }
 
-  /* job = { line 명령, scenes: [(m, box) => 단계 목록] }. still이면 움직임 없이 끝난 모습만 보여준다. */
+  /* job = { line 명령, mac 맥에서 친 명령인가, scenes: [(m, box) => 단계 목록] }. still이면 움직임 없이 끝난 모습만 보여준다. */
   load(job, still = false) {
     this.job = job;
-    $('.mo-head', this.el).innerHTML = tokensHtml(job.line || '');
+    $('.mo-head', this.el).innerHTML = tokensHtml(job.line || '', job.mac);
     if (this.stage.clientWidth) return this.start(still ? Infinity : 0);
     this.stop();
     this.show('b');
@@ -480,7 +480,7 @@ function treeScene(m, box, { a, b, t, target, title }) {
     step(copy ? '원본은 제자리에 그대로 있어요.' : rename ? '이름만 바뀌고 내용은 그대로예요.' : '원래 자리에는 더 이상 없어요. 복사와 다른 점이에요.', () => all(moved.map((x) => x.from), (node) => m.pulse(node)));
   } else if (gone.length) {
     step(`지울 것을 찾아요: ${names(gone)}`, () => all(gone, (node, p) => { map.add(p, 'bad'); return m.pulse(node); }));
-    step('바로 사라졌어요. 휴지통을 거치지 않아서 실제 리눅스에서는 되돌릴 수 없어요.', () => all(gone, async (node, p, i) => {
+    step('바로 사라졌어요. 실제로는 휴지통을 거치지 않아서 되돌릴 수 없어요.', () => all(gone, async (node, p, i) => {
       await m.rest(i * 120);
       await m.shake(node);
       m.burst(node);
@@ -796,9 +796,9 @@ function listPerm(m, wrap, t) {
 /* ── 서버, 계정, 용량, 모르는 명령 ───────────────────────── */
 
 /* 내 PC에서 어느 서버까지 이어져 있는지. path는 거쳐 온 서버들 */
-function hostScene(m, box, { t, hosts, path, was, remote }) {
-  const list = remote ? hosts : [path.at(-1)];
-  const wrap = box.appendChild(el(`<div class="hosts"><svg class="wires"></svg>${remote ? `<div class="pc">${art('laptop', 92, 69)}<b>내 PC</b></div>` : ''}<div class="racks">${list.map((h) => `<div class="rack ${serverOf(h)}" data-h="${h}">${art('rack', 62, 67)}<b>${h}</b><em>${SERVER[serverOf(h)] || '이 컴퓨터'}</em></div>`).join('')}</div><div class="tty"><em>화면 출력</em><span></span></div></div>`));
+function hostScene(m, box, { t, hosts, path, was, pc }) {
+  const list = pc ? hosts : [path.at(-1)];
+  const wrap = box.appendChild(el(`<div class="hosts"><svg class="wires"></svg>${pc ? `<div class="pc">${art('laptop', 92, 69)}<b>${pc}</b></div>` : ''}<div class="racks">${list.map((h) => `<div class="rack ${serverOf(h)}" data-h="${h}">${art('rack', 62, 67)}<b>${h}</b><em>${SERVER[serverOf(h)] || (pc ? '리눅스 서버' : '이 컴퓨터')}</em></div>`).join('')}</div><div class="tty"><em>화면 출력</em><span></span></div></div>`));
   const svg = $('.wires', wrap);
   const anchor = (h, side) => {
     const r = m.rect(h === null ? $('.pc .art', wrap) : $(`[data-h="${h}"]`, wrap));
@@ -813,9 +813,10 @@ function hostScene(m, box, { t, hosts, path, was, remote }) {
     line.setAttribute('pathLength', 1);
     return svg.appendChild(line);
   };
-  const links = (p) => (remote ? p.map((h, i) => wire(i ? p[i - 1] : null, h)) : []);
+  const links = (p) => (pc ? p.map((h, i) => wire(i ? p[i - 1] : null, h)) : []);
+  const now = path.at(-1) || pc; // 접속한 서버가 없으면 내 컴퓨터(맥)
+  const seat = () => $(`[data-h="${now}"]`, wrap) || $('.pc', wrap);
   const light = (h) => $$('.rack', wrap).forEach((r) => r.classList.toggle('on', r.dataset.h === h));
-  const now = path.at(-1);
   const go = t && t.acts.find((k) => k.k === 'ssh');
   const lines = links(go && !go.back ? path : go ? was : path);
   lines.slice(0, go && !go.back ? -1 : undefined).forEach((l) => m.arrow(l, { ms: 0 }));
@@ -825,19 +826,21 @@ function hostScene(m, box, { t, hosts, path, was, remote }) {
     lines.at(-1).style.strokeDashoffset = 1;
     return [
       { say: `${ticks(go.from)}에서 ${josa(go.to, '으로', '로')} 접속을 요청해요.`, run: () => m.arrow(lines.at(-1), { ms: 900 }) },
-      { say: `연결됐어요. 이제부터 입력하는 명령은 **${now}**에서 실행돼요.`, run: () => { light(now); return m.pulse($(`[data-h="${now}"]`, wrap)); }, commit: true },
+      { say: `연결됐어요. 이제부터 입력하는 명령은 **${now}**에서 실행돼요.`, run: () => { light(now); return m.pulse(seat()); }, commit: true },
     ];
   }
   if (go) {
     return [
       { say: `${josa(go.from, '과의', '와의')} 연결을 끝내요. 서버가 꺼지는 것은 아니에요.`, run: () => Promise.all([m.fade(lines.at(-1).tip, 0), m.to(lines.at(-1), [{ strokeDashoffset: 0.05 }, { strokeDashoffset: 1 }], 700)]) },
-      { say: `원래 있던 ${josa(now, '으로', '로')} 돌아왔어요.`, run: () => { light(now); return m.pulse($(`[data-h="${now}"]`, wrap)); }, commit: true },
+      { say: `원래 있던 ${josa(now, '으로', '로')} 돌아왔어요.`, run: () => { light(now); return m.pulse(seat()); }, commit: true },
     ];
   }
   if (!t) return [{ say: `지금 연결된 곳은 ${josa(now, '이에요', '예요')}. 명령은 내 PC가 아니라 이 서버에서 실행돼요.` }];
+  const os = t.acts.find((k) => k.k === 'os');
   return [
-    { say: remote ? '내 PC에서 입력한 명령이 연결을 타고 서버로 가요.' : '이 컴퓨터에게 이름을 물어봐요.', run: async () => { for (const l of lines) await m.arrow(l, { ms: 600 }); await m.pulse($(`[data-h="${now}"]`, wrap)); } },
-    { say: `명령을 실행한 컴퓨터는 ${josa(now, '이에요', '예요')}.`, run: async () => { const w = $('.tty span', wrap).appendChild(el(`<b>${now}</b>`)); w.style.opacity = 0; await m.fly($(`[data-h="${now}"] b`, wrap), w, { lift: 6 }); await m.fade(w, 1, 120); } },
+    { say: lines.length ? `${pc}에서 입력한 명령이 연결을 타고 서버로 가요.` : `이 컴퓨터에게 ${os ? '운영체제 ' : ''}이름을 물어봐요.`, run: async () => { for (const l of lines) await m.arrow(l, { ms: 600 }); await m.pulse(seat()); } },
+    { say: os ? `운영체제는 ${josa(os.name, '이에요', '예요')}. ${os.name === 'Linux' ? '리눅스' : '맥'} 문법으로 명령을 읽어요.` : `명령을 실행한 컴퓨터는 ${josa(now, '이에요', '예요')}.`,
+      run: async () => { const w = $('.tty span', wrap).appendChild(el(`<b>${esc(plain(t.out))}</b>`)); w.style.opacity = 0; await m.fly($('b', seat()), w, { lift: 6 }); await m.fade(w, 1, 120); } },
   ];
 }
 
@@ -893,13 +896,13 @@ function sceneKind(pipe) {
   if (t.acts.some((k) => k.k === 'mode' || k.k === 'own')) return 'perm';
   if (t.acts.some((k) => k.k === 'list' && k.long) && /^[-d][rwx-]{9}/m.test(t.out.replace(/\x1b\[[\d;]*m/g, ''))) return 'list';
   if (t.acts.some((k) => k.k === 'df' || k.k === 'du')) return 'bar';
-  if (t.acts.some((k) => k.k === 'ssh' || k.k === 'host')) return 'host';
+  if (t.acts.some((k) => ['ssh', 'host', 'os'].includes(k.k))) return 'host';
   if (t.acts.some((k) => k.k === 'who')) return 'who';
   if (['pwd', 'cd', 'ls', 'mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir', 'find'].includes(t.name) || t.acts.some((k) => k.k === 'run')) return t.sim ? null : 'tree';
   return null;
 }
 
-/* 실행 결과 → 재생할 장면들. ctx = { target 미션의 목표 경로, title 해설 제목, hosts, path, was, remote } */
+/* 실행 결과 → 재생할 장면들. ctx = { target 미션의 목표 경로, title 해설 제목, was 명령 전에 접속해 있던 서버, 나머지는 app.js의 net() } */
 function scenesOf(res, ctx) {
   return res.pipes.slice(-3).map((pipe) => {
     const kind = sceneKind(pipe);

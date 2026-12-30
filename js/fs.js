@@ -12,7 +12,7 @@ const ERR = {
   ENOTEMPTY: 'Directory not empty',
 };
 
-const SYS_DIRS = 'bin boot dev etc lib media mnt opt proc root run sbin srv sys tmp usr var'.split(' ');
+const SYS_DIRS = 'bin boot dev etc lib media mnt opt proc root run sbin srv sys tmp usr var Applications Library System Volumes cores private'.split(' '); // 뒤의 여섯은 맥에만 있다
 const ROOT = 1;
 const DAY = 86400000;
 
@@ -25,6 +25,7 @@ const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1) || '/';
 const upOf = (path) => path.slice(0, path.lastIndexOf('/')) || '/';
 const joinOf = (dir, name) => (dir === '/' ? '/' : dir + '/') + name;
 const chainOf = (path) => (path === '/' ? ['/'] : [...chainOf(upOf(path)), path]);
+const tilde = (path, home) => (path === home || path.startsWith(home + '/') ? '~' + path.slice(home.length) : path); // 홈 폴더를 ~로 줄인다
 /* 확장자로 짐작한 파일 종류 */
 const fileKind = (name) => {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();
@@ -34,6 +35,7 @@ const fileKind = (name) => {
 const two = (n) => String(n).padStart(2, '0');
 
 const byName = new Intl.Collator('en').compare;
+const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const utf8 = new TextEncoder();
 
 /* 권한 판정: 소유자 → 그룹 → 그 외 순서로 '처음 해당하는 한 칸'만 본다. */
@@ -50,19 +52,18 @@ const modeText = (n) => {
 };
 
 class Fs {
-  constructor(nodes = new Map(), next = ROOT) {
-    this.nodes = nodes;
-    this.next = next;
-  }
+  /* mac이면 맥의 디스크처럼 대소문자가 달라도 같은 이름으로 찾고, 대문자로 시작하는 이름을 먼저 늘어놓는다. */
+  constructor(nodes = new Map(), next = ROOT, mac = false) { Object.assign(this, { nodes, next, mac }); }
 
   /* tree를 실제 폴더 구조로 만든다.
-   * 소유자 기본값: 시스템 폴더와 /home은 root, /home/이름은 그 사용자, 최상위의 나머지는 owner, 그 아래는 부모를 따른다. */
-  static build(tree, owner) {
-    const fs = new Fs();
+   * 소유자 기본값: 시스템 폴더와 /home은 root, /home/이름은 그 사용자, 최상위의 나머지는 owner, 그 아래는 부모를 따른다. 맥은 /home 대신 /Users를 쓴다. */
+  static build(tree, owner, mac = false) {
+    const fs = new Fs(new Map(), ROOT, mac);
     const now = Date.now();
+    const homes = mac ? 'Users' : 'home';
     const ownerOf = (parent, name) => {
-      if (parent.ino === ROOT) return SYS_DIRS.includes(name) || name === 'home' ? 'root' : owner;
-      return parent.name === 'home' && parent.up === ROOT ? name : parent.own;
+      if (parent.ino === ROOT) return SYS_DIRS.includes(name) || name === homes ? 'root' : owner;
+      return parent.name === homes && parent.up === ROOT ? name : parent.own;
     };
     const make = (parent, name, spec) => {
       const meta = typeof spec === 'object' && ('$text' in spec || '$kids' in spec) ? spec : {};
@@ -71,8 +72,8 @@ class Fs {
       const own = meta.own || (parent ? ownerOf(parent, name) : 'root');
       const node = {
         ino, up: parent ? parent.ino : ino, name, dir, own,
-        grp: meta.grp || own,
-        mode: meta.mode ?? (dir ? 0o775 : 0o664) - (own === 'root' ? 0o020 : 0),
+        grp: meta.grp || (!mac ? own : own === 'root' ? 'wheel' : 'staff'),
+        mode: meta.mode ?? (dir ? 0o775 : 0o664) - (own === 'root' || mac ? 0o020 : 0),
         mtime: now - (meta.ago ?? 2) * DAY,
       };
       fs.nodes.set(ino, node);
@@ -89,7 +90,7 @@ class Fs {
     return fs;
   }
 
-  clone() { return new Fs(new Map(this.nodes), this.next); }
+  clone() { return new Fs(new Map(this.nodes), this.next, this.mac); }
   get(ino) { return this.nodes.get(ino); }
   set(ino, patch) { this.nodes.set(ino, { ...this.get(ino), ...patch }); }
 
@@ -98,19 +99,26 @@ class Fs {
     for (let n = this.get(ino); n.up !== n.ino; n = this.get(n.up)) p = '/' + n.name + p;
     return p || '/';
   }
+  /* 폴더 안에서 이름으로 찾은 번호. 없으면 undefined */
+  kid(dir, name) {
+    const ino = dir.kids.get(name);
+    return ino || !this.mac ? ino : [...dir.kids].find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+  }
   /* 채점과 화면 표시에서 쓰는 권한 검사 없는 조회 */
   at(path) {
     let n = this.get(ROOT);
-    for (const s of path.split('/').filter(Boolean)) n = n && n.dir ? this.get(n.kids.get(s)) : undefined;
+    for (const s of path.split('/').filter(Boolean)) n = n && n.dir ? this.get(this.kid(n, s)) : undefined;
     return n;
   }
-  list(node) { return [...node.kids].map(([, ino]) => this.get(ino)).sort((a, b) => byName(a.name, b.name)); }
-  size(n) { return n.dir ? 4096 : n.size ?? utf8.encode(n.text).length; }
-  /* 디스크에서 실제로 차지하는 크기(4KB 단위) */
+  get order() { return this.mac ? byCode : byName; }
+  list(node) { return [...node.kids].map(([, ino]) => this.get(ino)).sort((a, b) => this.order(a.name, b.name)); }
+  size(n) { return n.dir ? (this.mac ? 32 * (2 + n.kids.size) : 4096) : n.size ?? utf8.encode(n.text).length; }
+  /* 디스크에서 실제로 차지하는 크기(4KB 단위). 맥의 폴더는 자리를 차지하지 않는다. */
   usage(n) {
     if (!n.dir) return Math.ceil(this.size(n) / 4096) * 4096;
-    return this.list(n).reduce((sum, k) => sum + this.usage(k), 4096);
+    return this.list(n).reduce((sum, k) => sum + this.usage(k), this.dirUsage);
   }
+  get dirUsage() { return this.mac ? 0 : 4096; }
 
   add(dir, name, props) {
     const ino = this.next++;
@@ -145,8 +153,9 @@ class Fs {
       if (!can(here, who, 1)) return fail('EACCES', at);
       if (name === '.') continue;
       if (i === parts.length - 1 && name !== '..') Object.assign(r, { dir: at, name });
-      const next = name === '..' ? here.up : here.kids.get(name);
+      const next = name === '..' ? here.up : this.kid(here, name);
       if (next === undefined) return Object.assign(fail('ENOENT', at), { miss: name });
+      if (name !== '..' && !here.kids.has(name)) r.loose = this.get(next).name; // 대소문자를 다르게 적었는데도 찾은 진짜 이름
       r.hops.push({ name, to: next, up: name === '..' });
       at = next;
     }

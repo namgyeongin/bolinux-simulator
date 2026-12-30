@@ -11,7 +11,7 @@ const ORIGIN = {
   ls: 'list(목록)', pwd: 'print working directory(작업 중인 폴더 출력)', cd: 'change directory(폴더 바꾸기)', mkdir: 'make directory(폴더 만들기)', touch: 'touch(살짝 건드리다)',
   cp: 'copy(복사)', mv: 'move(옮기기)', rm: 'remove(제거)', rmdir: 'remove directory(폴더 제거)', cat: 'concatenate(이어 붙이다)', head: 'head(머리)', tail: 'tail(꼬리)',
   echo: 'echo(메아리)', find: 'find(찾다)', grep: 'global regular expression print(맞는 줄 모두 출력)', wc: 'word count(단어 세기)', sort: 'sort(정렬)', chmod: 'change mode(권한 바꾸기)', chown: 'change owner(소유자 바꾸기)',
-  sudo: 'superuser do(관리자로 실행)', whoami: 'who am I?(나는 누구?)', id: 'identity(신분)', df: 'disk free(디스크 여유)', du: 'disk usage(디스크 사용량)', ssh: 'secure shell(안전한 원격 셸)',
+  sudo: 'superuser do(관리자로 실행)', uname: 'unix name(유닉스 이름)', whoami: 'who am I?(나는 누구?)', id: 'identity(신분)', df: 'disk free(디스크 여유)', du: 'disk usage(디스크 사용량)', ssh: 'secure shell(안전한 원격 셸)',
 };
 
 /* 기호 하나하나의 뜻 */
@@ -47,9 +47,9 @@ function spell(list) {
   });
 }
 /* 정규식의 묶음마다 뜻을 붙인다. notes(m)는 묶음 순서대로 적은 뜻의 목록 */
-function match(line, re, notes) {
+function match(line, re, notes, src) {
   const m = new RegExp(re.source, re.flags + 'd').exec(line);
-  return m && notes(m).flatMap((note, i) => {
+  return m && notes(m, src).flatMap((note, i) => {
     const at = m.indices[i + 1];
     return note && at && at[0] < at[1] ? [{ from: at[0], to: at[1], word: m[i + 1], note }] : [];
   });
@@ -60,16 +60,17 @@ const isA = (word) => josa(word, '이에요', '예요').replace(/`/g, '');
 /* ── 프롬프트 ── */
 
 function promptWords(text) {
-  const m = /^(\[?)([\w.-]+)(@)([\w.-]+)([: ])(.+?)(\]?)([$#]) ?$/.exec(text);
+  const m = /^(\[?)([\w.-]+)(@)([\w.-]+)([: ])(.+?)(\]?| )([$#%]) ?$/.exec(text);
   if (!m) return spell([[text.trimEnd(), '앞에서 시작한 문장이 아직 끝나지 않아서, 이어서 입력하기를 기다린다는 표시예요. 그만두려면 Ctrl+C를 누르세요.']]);
   const [, open, user, at, host, mid, path, close, end] = m;
-  const home = Shell.home(user);
+  const mac = close === ' '; // 맥의 프롬프트: user@MacBook-Air ~ %
+  const home = Shell.home({ os: mac && 'mac' }, user);
   const inside = path.slice(1);
   const kind = SERVER_KIND[/^[a-z]+/.exec(host)?.[0]];
   const where = path[0] === '~' ? [['~', `물결표(틸드)예요. **내 홈 폴더** \`${home}\`를 줄여 쓴 기호예요. ${inside ? '여기서부터 뒤에 적힌 폴더로 들어와 있어요.' : '지금 이 폴더에 있어요.'}`], [inside, `홈 폴더 안에서 **지금 있는 곳**이에요. 전체 주소는 \`${home}${inside}\`예요.`]]
     : [[path, path === '/' ? '**맨 위 폴더**예요. 지금 여기에 있어요. 다른 모든 폴더가 이 아래에 있어요.'
       : path[0] === '/' ? '**지금 있는 폴더**의 전체 주소예요. 맨 앞의 `/`가 맨 위 폴더예요.'
-      : '**지금 있는 폴더**의 이름이에요. 이 서버의 프롬프트는 마지막 이름만 보여줘요. 전체 주소는 `pwd`로 확인하세요.']];
+      : '**지금 있는 폴더**의 이름이에요. 이 프롬프트는 마지막 이름만 보여줘요. 전체 주소는 `pwd`로 확인하세요.']];
   const bracket = '프롬프트를 묶는 괄호예요. 특별한 뜻은 없어요. Red Hat 계열 서버에서 자주 봐요.';
   return spell([
     [open, bracket],
@@ -78,8 +79,8 @@ function promptWords(text) {
     [host, `명령이 실행되는 **컴퓨터(서버) 이름**이에요. ${kind ? `이름으로 보아 ${kind}예요.` : '여러 컴퓨터를 오갈 때 지금 어디에 있는지 여기서 확인해요.'}`],
     [mid, mid === ':' && '컴퓨터 이름과 지금 있는 폴더를 나누는 표시예요.'],
     ...where,
-    [close, bracket],
-    [end, end === '#' ? '**관리자(root)**로 명령을 기다린다는 표시예요. 작은 실수도 시스템 전체에 영향을 줄 수 있어요.' : '**일반 계정**으로 명령을 기다린다는 표시예요. 이 뒤에 명령을 입력해요. 관리자(root)라면 `#`로 바뀌어요.'],
+    [close, !mac && bracket],
+    [end, end === '#' ? '**관리자(root)**로 명령을 기다린다는 표시예요. 작은 실수도 시스템 전체에 영향을 줄 수 있어요.' : `**일반 계정**으로 명령을 기다린다는 표시예요. 이 뒤에 명령을 입력해요. ${mac ? '맥의 셸(zsh)은 `%`를, 리눅스의 셸(bash)은 `$`를 써요. ' : ''}관리자(root)라면 \`#\`로 바뀌어요.`],
   ]);
 }
 
@@ -98,10 +99,11 @@ function pathNote(p) {
   return '';
 }
 
-function lineWords(line) {
+/* mac이면 우분투가 만들어 둔 별명(ll 등)을 모르는 이름으로 본다. */
+function lineWords(line, mac) {
   let at = 0;
   let cmd = '';
-  return anatomy(line).flatMap(({ raw, kind, note }) => {
+  return anatomy(line, mac).flatMap(({ raw, kind, note }) => {
     const from = line.indexOf(raw, at);
     if (from < 0) return []; // echo의 글자처럼 띄어쓰기를 줄여 둔 조각
     at = from + raw.length;
@@ -109,11 +111,12 @@ function lineWords(line) {
     if (kind === 'op') text = SIGN[raw] || note;
     if (kind === 'cmd') {
       cmd = raw;
-      const real = (ALIAS[raw] || raw).split(' ')[0];
+      const full = (!mac && ALIAS[raw]) || raw;
+      const real = full.split(' ')[0];
       const { gist, alias } = CMDS[real] || {};
-      text = gist ? `${ORIGIN[real] ? `*${ORIGIN[real]}*에서 온 이름이에요. ` : ''}${real !== raw || alias ? `\`${ALIAS[raw] || real}\`의 별명이에요. ` : ''}${gist}`
+      text = gist ? `${ORIGIN[real] ? `*${ORIGIN[real]}*에서 온 이름이에요. ` : ''}${real !== raw || alias ? `\`${full}\`의 별명이에요. ` : ''}${gist}`
         : raw.includes('/') ? '이 경로에 있는 파일을 프로그램처럼 실행하라는 뜻이에요.'
-        : REAL_CMDS.includes(raw) ? '실제 리눅스에는 있지만 이 실습에서는 쓸 수 없는 명령이에요.' : '셸이 모르는 이름이에요. 맨 앞 자리에는 명령 이름이 와야 해요.';
+        : REAL_CMDS.includes(raw) ? '실제 터미널에는 있지만 이 실습에서는 쓸 수 없는 명령이에요.' : '셸이 모르는 이름이에요. 맨 앞 자리에는 명령 이름이 와야 해요.';
     }
     if (kind === 'opt') text = raw[0] === '-' ? `**옵션**이에요. ${note === '옵션' ? '명령이 일하는 방식을 바꿔요.' : note}` : `바로 앞 옵션에 넣은 값이에요: ${note}`;
     if (kind === 'arg') {
@@ -131,16 +134,20 @@ const LEVEL = {
   ERROR: '무언가 실패했다는 **오류** 기록이에요. 원인을 찾을 때 가장 먼저 봐요.',
 };
 
-/* 오류 문장에 자주 나오는 영어. 긴 것부터 적는다. */
+/* 오류 문장에 자주 나오는 영어. 긴 것부터 적는다. 대소문자는 가리지 않는다. 뒤쪽은 맥에서 나오는 말이다. */
 const ERROR_KO = {
   'No such file or directory': '**그런 이름의 파일이나 폴더가 없다**는 뜻이에요.', 'Permission denied': '**권한이 없어서 막혔다**는 뜻이에요. 고장이 아니에요.',
   'Operation not permitted': '**이 계정으로는 할 수 없는 일**이라는 뜻이에요.', 'command not found': '**그런 이름의 명령이 없다**는 뜻이에요. 철자를 확인해 보세요.',
-  'Not a directory': '**폴더가 아니라 파일**이라는 뜻이에요.', 'not a directory': '**폴더가 아니라 파일**이라는 뜻이에요.', 'Is a directory': '**파일이 아니라 폴더**라는 뜻이에요.', 'is a directory': '**파일이 아니라 폴더**라는 뜻이에요.',
+  'Not a directory': '**폴더가 아니라 파일**이라는 뜻이에요.', 'Is a directory': '**파일이 아니라 폴더**라는 뜻이에요.',
   'File exists': '**같은 이름이 이미 있다**는 뜻이에요.', 'Directory not empty': '**폴더가 비어 있지 않다**는 뜻이에요.',
   'cannot access': '그곳에 접근할 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot stat': '그 이름의 정보를 읽을 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot remove': '지울 수 없다는 뜻이에요. 이유는 뒤에 나와요.',
   'cannot create directory': '폴더를 만들 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'cannot open': '파일을 열 수 없다는 뜻이에요. 이유는 뒤에 나와요.', 'changing permissions of': '권한을 바꾸려던 중이었다는 뜻이에요.',
   '-r not specified; omitting directory': '`-r`을 붙이지 않아서 **폴더를 건너뛰었다**는 뜻이에요.', 'missing destination file operand after': '**도착할 곳을 적지 않았다**는 뜻이에요.', 'missing file operand': '**다룰 파일을 적지 않았다**는 뜻이에요.', 'missing operand': '**대상을 적지 않았다**는 뜻이에요.',
   'invalid option': '**그런 옵션은 없다**는 뜻이에요.', 'invalid mode': '**권한을 잘못 적었다**는 뜻이에요.', 'too many arguments': '**적은 것이 너무 많다**는 뜻이에요.', 'for more information': '더 알고 싶으면 앞에 적힌 `--help` 명령을 입력해 보라는 안내예요.',
+  'illegal option': '**그런 옵션은 없다**는 뜻이에요.', 'unrecognized option': '**모르는 옵션**이라는 뜻이에요.', 'no matches found': '**맞는 이름이 하나도 없다**는 뜻이에요. 그래서 명령을 실행하지 않았어요.',
+  'not copied': '**복사하지 않았다**는 뜻이에요.', 'are identical': '**원본과 도착할 곳이 같다**는 뜻이에요.', 'does not exist': '**그런 폴더가 없다**는 뜻이에요.', 'Invalid argument': '**그렇게는 할 수 없다**는 뜻이에요.', rename: '옮기거나 이름을 바꾸려던 중이었다는 뜻이에요.',
+  'Unable to change file mode on': '권한을 바꾸지 못했다는 뜻이에요. 이유는 뒤에 나와요.', 'Invalid file mode': '**권한을 잘못 적었다**는 뜻이에요.', 'unknown primary or operator': '**그런 조건은 없다**는 뜻이에요.', 'requires additional arguments': '**뒤에 값을 더 적어야 한다**는 뜻이에요.',
+  'parse error near': '**이 근처에서 문장을 읽지 못했다**는 뜻이에요.', 'string not in pwd': '**이동할 곳을 두 개 적어서** 읽지 못했다는 뜻이에요.', 'sure you want to delete': '**정말 지울지** 물어보는 말이에요.', usage: '바르게 쓰는 방법을 알려 주는 줄이에요. 대괄호 안은 적지 않아도 돼요.',
 };
 
 /* 줄 전체의 모양으로 알아보는 출력: [어떤 명령일 때(없으면 언제나), 정규식, 묶음마다의 뜻] */
@@ -151,7 +158,7 @@ const LINES_KO = [
     `**소유자** ${m[6]}의 권한이에요: ${canList(bitsOf(m[2]))}`, `**그룹** ${m[7]}에 속한 사람들의 권한이에요: ${canList(bitsOf(m[3]))}`, `**그 외 모든 사람**의 권한이에요: ${canList(bitsOf(m[4]))}`,
     '이것을 가리키는 이름의 수(링크 수)예요. 지금은 신경 쓰지 않아도 돼요.', '**소유자**예요. 이것의 주인인 계정이에요.', '**그룹**이에요. 이 그룹에 속한 계정에는 가운데 세 글자의 권한이 적용돼요.',
     '**크기**예요. 단위가 없으면 바이트예요.', '**마지막으로 수정한 때**예요. 월, 일, 시각 순서예요.', m[1] === 'd' ? '**폴더 이름**이에요.' : '**파일 이름**이에요.']],
-  ['ls', /^(total) (\S+)$/, () => ['목록에 나온 것들이 디스크에서 차지하는 크기의 합이에요.', '크기의 합이에요. 단위가 없으면 KB예요. 파일 개수가 아니에요.']],
+  ['ls', /^(total) (\S+)$/, (m, { mac }) => ['목록에 나온 것들이 디스크에서 차지하는 크기의 합이에요.', `크기의 합이에요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}. 파일 개수가 아니에요.`]],
   ['df', /^(Filesystem) +(\S+) +(Used) +(Avail\w*) +(Use%) +(Mounted on)$/, () => ['디스크(저장 장치)의 이름이에요.', '전체 크기예요.', '이미 쓴 크기예요.', '아직 쓸 수 있는 크기예요.', '쓴 비율이에요. 100%에 가까우면 새 기록을 저장하지 못할 수 있어요.', '이 디스크가 연결된 폴더예요.']],
   ['df', /^(\S+) +(\S+) +(\S+) +(\S+) +(\d+%) +(\/.*)$/, () => ['디스크(저장 장치)의 이름이에요.', '전체 크기예요.', '이미 쓴 크기예요.', '아직 쓸 수 있는 크기예요.', '쓴 비율이에요. 100%에 가까우면 위험해요.', '이 디스크가 연결된 폴더예요. 이 폴더에 저장하면 이 디스크를 써요.']],
   ['du', /^(\S+)\s+(.+)$/, () => ['이 폴더나 파일이 차지하는 크기예요. K, M, G로 갈수록 약 1000배씩 커요.', '크기를 잰 곳이에요.']],
@@ -161,7 +168,7 @@ const LINES_KO = [
   ['wc', /^ *(\d+)(?: +(\d+) +(\d+))?(?: +(\S+))?$/, (m) => (m[2] ? ['줄 수예요.', '단어 수예요.', '바이트 수(크기)예요.', '센 파일이에요.'] : ['세어서 나온 개수예요. `-l`은 줄, `-w`는 단어, `-c`는 바이트 수를 세요.', '', '', '센 파일이에요.'])],
 ];
 const WHOLE = {
-  pwd: '지금 있는 폴더의 전체 주소(절대경로)예요.', whoami: '지금 일하고 있는 계정 이름이에요.', hostname: '지금 명령이 실행되는 컴퓨터의 이름이에요.', groups: '내가 속한 그룹들이에요.',
+  pwd: '지금 있는 폴더의 전체 주소(절대경로)예요.', whoami: '지금 일하고 있는 계정 이름이에요.', hostname: '지금 명령이 실행되는 컴퓨터의 이름이에요.', uname: '운영체제의 이름이에요. `Linux`는 리눅스, `Darwin`은 맥이에요.', groups: '내가 속한 그룹들이에요.',
   find: '조건에 맞는 것을 찾은 자리예요. 맨 앞의 `.`은 찾기 시작한 지금 폴더예요.', echo: '`echo` 뒤에 적은 글자가 그대로 나온 거예요.',
 };
 
@@ -174,7 +181,7 @@ function sourceOf(res) {
       if (act.k === 'list') for (const n of act.names) names.set(n, !!pipe.b.fs.at(act.one && n === nameOf(act.path) ? act.path : joinOf(act.path, n))?.dir);
     }
   }
-  return { cmds: traces.map((t) => t.name).filter(Boolean), files: traces.flatMap((t) => t.acts.flatMap((x) => (x.k === 'lines' ? x.paths : []))).filter(Boolean), names };
+  return { cmds: traces.map((t) => t.name).filter(Boolean), files: traces.flatMap((t) => t.acts.flatMap((x) => (x.k === 'lines' ? x.paths : []))).filter(Boolean), names, mac: !!res && Shell.host(res.was).os === 'mac' };
 }
 
 function logWords(line) {
@@ -192,11 +199,11 @@ function outWords(line, src, isError) {
   if (isError) {
     const found = [];
     for (const [en, note] of Object.entries(ERROR_KO)) {
-      const at = line.indexOf(en);
-      if (at >= 0 && !found.some((p) => p.from < at + en.length && p.to > at)) found.push({ from: at, to: at + en.length, word: en, note });
+      const at = line.toLowerCase().indexOf(en.toLowerCase());
+      if (at >= 0 && !found.some((p) => p.from < at + en.length && p.to > at)) found.push({ from: at, to: at + en.length, word: line.slice(at, at + en.length), note });
     }
-    const who = match(line, /^(-?bash)(?=:)/, () => ['지금 쓰고 있는 셸의 이름이에요. 이 셸이 오류를 알려 줬어요.']) || match(line, /^([\w-]+)(?=:)/, () => ['오류를 알려 준 명령이에요.']) || [];
-    const what = [...line.matchAll(/['‘"]([^'’"]+)['’"]|(?<=: )([^\s:]+)(?=:)/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[1] || m[2], note: CMDS[m[2]] ? '오류를 알려 준 명령이에요.' : '문제가 된 대상이에요. 철자와 대소문자, 위치를 확인해 보세요.' }))
+    const who = match(line, /^(-?bash|zsh)(?=:)/, () => ['지금 쓰고 있는 셸의 이름이에요. 이 셸이 오류를 알려 줬어요.']) || match(line, /^(?!usage)([\w-]+)(?=:)/i, () => ['오류를 알려 준 명령이에요.']) || [];
+    const what = [...line.matchAll(/['‘"]([^'’"]+)['’"]|(?<=: )([^\s:]+)(?=:)|(?<=(?:directory|denied|found|pwd): )(\S+)$/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[1] || m[2] || m[3], note: CMDS[m[2]] ? '오류를 알려 준 명령이에요.' : '문제가 된 대상이에요. 철자와 대소문자, 위치를 확인해 보세요.' }))
       .filter((p) => !found.some((f) => f.from < p.to && f.to > p.from));
     return [...who, ...what, ...found].sort((a, b) => a.from - b.from);
   }
@@ -205,7 +212,7 @@ function outWords(line, src, isError) {
     if (own?.length) return own;
   }
   for (const [cmd, re, notes] of LINES_KO) {
-    const got = (!cmd || src.cmds.includes(cmd)) && match(line, re, notes);
+    const got = (!cmd || src.cmds.includes(cmd)) && match(line, re, notes, src);
     if (got?.length) return got;
   }
   if (src.cmds.includes('grep')) { // 파일 이름과 줄 번호가 앞에 붙은 결과
@@ -256,7 +263,7 @@ function waysFor(world, path) {
   if (!n) return null;
   const who = Shell.who(world);
   const cwd = Shell.cwd(world);
-  const home = Shell.home(who.name);
+  const home = Shell.home(Shell.host(world), who.name);
   const at = (p) => shortPath(p, cwd, home);
   const to = at(path);
   const up = upOf(path);

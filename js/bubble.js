@@ -45,7 +45,7 @@ function explain(term) {
       const [a, b] = [Math.max(from - at, 0), Math.min(to - at, line.length)];
       at += line.length + 1;
       if (a >= b || found.size > MAX_WORDS) continue;
-      const words = node.matches('.ps') ? promptWords(line) : node.matches('.out') ? outWords(line, node.src, node.matches('.bad')) : lineWords(line);
+      const words = node.matches('.ps') ? promptWords(line) : node.matches('.out') ? outWords(line, node.src, node.matches('.bad')) : lineWords(line, /% $/.test(node.previousElementSibling?.textContent));
       const hits = pickWords(words, line, a, b, node.matches('.out'));
       const text = line.slice(a, b).trim();
       if (!hits.length && text && node.matches('.out') && sourceNote(node.src)) hits.push({ word: text, note: sourceNote(node.src) });

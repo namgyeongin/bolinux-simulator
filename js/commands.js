@@ -10,7 +10,7 @@ const ALIAS = { ll: 'ls -alF', la: 'ls -A', l: 'ls -F' };
 const REAL_CMDS = `vi vim nano emacs man info more apt apt-get dpkg yum dnf snap git npm node python python3 pip java make gcc docker
 kubectl systemctl service journalctl ps top htop kill killall free uptime vmstat iostat netstat ss ip ifconfig ping curl wget scp sftp
 rsync tar zip unzip gzip gunzip awk sed cut tr uniq tee xargs diff cmp stat file tree ln chgrp su passwd useradd usermod groupadd mount
-umount dd date cal env export printenv which whereis type alias unalias source jobs fg bg nohup crontab watch screen tmux uname w who
+umount dd date cal env export printenv which whereis type alias unalias source jobs fg bg nohup crontab watch screen tmux w who
 last lsof nl tac rev split paste join comm seq sleep test printf read umask locate basename dirname realpath readlink md5sum`.split(/\s+/);
 
 /* ── 공통 도구 ───────────────────────────────────────────── */
@@ -22,12 +22,16 @@ const plain = (line) => line.replace(/\n$/, '');
 const wide = (s) => [...s].reduce((n, ch) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/.test(ch) ? 2 : 1), 0);
 const paint = (code, s) => `\x1b[${code}m${s}\x1b[0m`;
 
-const human = (n) => {
-  if (n < 1024) return String(n);
+/* 읽기 쉬운 크기. 리눅스는 올림하고, 맥은 반올림하고 바이트에 B를 붙인다. */
+const human = (n, mac) => {
+  if (n < 1024) return n + (mac ? 'B' : '');
+  const near = mac ? Math.round : Math.ceil;
   let unit = -1;
   while (n >= 1024) { n /= 1024; unit++; }
-  return (n < 10 ? (Math.ceil(n * 10) / 10).toFixed(1) : Math.ceil(n)) + 'KMGT'[unit];
+  return (n < 10 ? (near(n * 10) / 10).toFixed(1) : near(n)) + 'KMGT'[unit];
 };
+/* -v를 붙였을 때 알려 주는 한 일. 맥은 꾸미는 말과 따옴표 없이 이름만 적는다. */
+const did = (c, text) => c.out((c.mac ? text.replace(/^.*?'|'/g, '') : text) + '\n');
 const when = (ms) => {
   const d = new Date(ms);
   const recent = Math.abs(Date.now() - ms) < 182 * DAY;
@@ -38,14 +42,20 @@ const when = (ms) => {
 function options(c, args) {
   const { name } = c.t;
   const { opts = {}, long = {}, value = '', more = '' } = CMDS[name];
+  const free = !c.mac || GNU_LIKE.includes(name); // 이름 뒤에 적은 옵션과 --로 시작하는 긴 옵션도 읽는가
   const o = {};
   const rest = [];
   const limit = (opt) => new Sim(`${name}의 ${opt} 옵션은 이 실습에서 지원하지 않아요. ${name} --help 로 지원하는 옵션을 볼 수 있어요.`);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--') { rest.push(...args.slice(i + 1)); break; }
-    if (a === '-' || a[0] !== '-') { rest.push(a); continue; }
+    if (a === '-' || a[0] !== '-') {
+      if (free) { rest.push(a); continue; }
+      rest.push(...args.slice(i));
+      break;
+    }
     if (a.startsWith('--')) {
+      if (!free) throw usage(c, `unrecognized option '${a}'`);
       const [key, val] = a.slice(2).split('=');
       if (!long[key]) throw limit(a);
       o[long[key]] = value.includes(long[key]) ? val ?? args[++i] : true;
@@ -97,13 +107,14 @@ const isInside = (fs, ino, top) => { // ino가 top 폴더 자신이거나 그 �
 
 const quoteName = (s) => (!/[\s'"\\$`*?[\](){}<>|;&!^=]|^[#~]/.test(s) ? s : s.includes("'") ? `"${s}"` : `'${s}'`);
 
-/* 실제 ls처럼 화면 폭에 맞춰 세로 방향으로 채운다. */
-function columns(cells, width) {
+/* 실제 ls처럼 화면 폭에 맞춰 세로 방향으로 채운다. 맥은 모든 칸의 폭이 같고 8의 배수다. */
+function columns(cells, width, mac) {
   const size = cells.map((x) => wide(x.text));
-  for (let rows = 1; ; rows++) {
+  const tab = mac && (Math.max(...size) + 8) & ~7;
+  for (let rows = tab ? Math.ceil(cells.length / (width < 2 * tab ? 1 : Math.floor(width / tab))) : 1; ; rows++) {
     const cols = Math.ceil(cells.length / rows);
-    const w = Array.from({ length: cols }, (_, i) => Math.max(...size.slice(i * rows, (i + 1) * rows)) + 2);
-    if (w.reduce((a, b) => a + b, -2) > width && rows < cells.length) continue;
+    const w = Array.from({ length: cols }, (_, i) => tab || Math.max(...size.slice(i * rows, (i + 1) * rows)) + 2);
+    if (!tab && w.reduce((a, b) => a + b, -2) > width && rows < cells.length) continue;
     return Array.from({ length: rows }, (_, r) => {
       let line = '';
       for (let i = 0; i < cols && i * rows + r < cells.length; i++) {
@@ -116,27 +127,29 @@ function columns(cells, width) {
 }
 
 function printList(c, o, list, total) {
-  const quoted = c.tty && list.some((x) => quoteName(x.show) !== x.show);
+  const rich = c.tty && !c.mac; // 맥은 색도 따옴표도 없이 이름만 보여준다
+  const quoted = rich && list.some((x) => quoteName(x.show) !== x.show);
   const cells = list.map(({ n, show }) => {
-    const q = c.tty ? quoteName(show) : show;
+    const q = rich ? quoteName(show) : show;
     const name = (quoted && q === show ? ' ' : '') + q;
     const exec = !n.dir && n.mode & 0o111;
     const mark = o.F ? (n.dir ? '/' : exec ? '*' : '') : '';
-    const color = c.tty && (n.dir ? '1;34' : exec ? '1;32' : '');
+    const color = rich && (n.dir ? '1;34' : exec ? '1;32' : '');
     return { text: name + mark, show: (color ? paint(color, name) : name) + mark };
   });
-  if (!o.l) return c.out(!cells.length ? '' : c.tty && !o[1] ? columns(cells, c.cols) : cells.map((x) => x.show + '\n').join(''));
+  if (!o.l) return c.out(!cells.length ? '' : c.tty && !o[1] ? columns(cells, c.cols, c.mac) : cells.map((x) => x.show + '\n').join(''));
 
   if (total) {
-    const kb = list.reduce((sum, { n }) => sum + (n.dir ? 4 : c.fs.usage(n) / 1024), 0);
-    c.out(`total ${o.h ? human(kb * 1024) : kb}\n`);
+    const size = list.reduce((sum, { n }) => sum + (n.dir ? c.fs.dirUsage : c.fs.usage(n)), 0);
+    c.out(`total ${c.mac ? size / 512 : o.h ? human(size) : size / 1024}\n`); // 맥은 512바이트를 한 칸으로 센다
   }
   const rows = list.map(({ n }) => [
-    modeText(n), n.dir ? String(2 + c.fs.list(n).filter((k) => k.dir).length) : '1', n.own, n.grp,
-    o.h ? human(c.fs.size(n)) : String(c.fs.size(n)), when(n.mtime),
+    modeText(n), n.dir ? String(2 + c.fs.list(n).filter((k) => c.mac || k.dir).length) : '1', n.own, n.grp,
+    o.h ? human(c.fs.size(n), c.mac) : String(c.fs.size(n)), when(n.mtime),
   ]);
   const w = [0, 1, 2, 3, 4, 5].map((i) => Math.max(...rows.map((r) => r[i].length)));
-  rows.forEach((r, k) => c.out(r.map((x, i) => ([1, 4].includes(i) ? x.padStart(w[i]) : x.padEnd(w[i]))).join(' ') + ' ' + cells[k].show + '\n'));
+  const gap = c.mac ? ['  ', ' ', '  ', '  ', ' ', ' '] : Array(6).fill(' ');
+  rows.forEach((r, k) => c.out(r.map((x, i) => ([1, 4].includes(i) ? x.padStart(w[i]) : x.padEnd(w[i])) + gap[i]).join('') + cells[k].show + '\n'));
 }
 
 /* ── cp와 mv ─────────────────────────────────────────────── */
@@ -152,42 +165,51 @@ function transfer(c, args, mv) {
   if (rest.length > 1 && !into) return c.fail(`${cmd}: target '${target}' is not a directory`);
   if (tw.err === 'ENOTDIR') return c.fail(`${cmd}: failed to access '${target}': ${ERR.ENOTDIR}`);
 
+  const deep = o.r || o.R || o.a;
+  const sources = rest.flatMap((p) => { // 맥의 cp는 폴더 이름이 /로 끝나면 폴더가 아니라 그 안의 것을 복사한다
+    const dir = c.mac && !mv && into && deep && p.endsWith('/') && c.fs.get(c.fs.walk(p, c.s.cwd, c.who).ino);
+    if (!dir?.dir) return [p];
+    c.t.inner = true;
+    return c.fs.list(dir).map((k) => p + k.name);
+  });
   let code = 0;
-  for (const p of rest) {
+  for (const p of sources) {
     const w = c.walk(p, 'from');
-    if (w.err) { code = c.fail(`${cmd}: cannot stat '${p}': ${ERR[w.err]}`); continue; }
+    const show = into ? `${target.replace(/\/+$/, '')}/${w.name || nameOf(p)}` : target;
+    const no = (text, why) => { code = c.fail(`${cmd}: ${c.mac && mv ? `cannot move '${p}' to '${show}': ${why}` : text}`); }; // 맥의 mv는 어떤 까닭이든 같은 모양으로 알린다
+    if (w.err) { no(`cannot stat '${p}': ${ERR[w.err]}`, ERR[w.err]); continue; }
     const n = c.fs.get(w.ino);
-    const show = into ? `${target.replace(/\/+$/, '')}/${n.name}` : target;
-    const dst = into ? { dir: tw.ino, name: n.name, ino: c.fs.get(tw.ino).kids.get(n.name) } : tw;
+    const dst = into ? { dir: tw.ino, name: w.name, ino: c.fs.kid(c.fs.get(tw.ino), w.name) } : tw;
     const old = dst.ino && c.fs.get(dst.ino);
-    const no = (text) => { code = c.fail(`${cmd}: ${text}`); };
 
-    if (n.dir && !mv && !(o.r || o.R || o.a)) { no(`-r not specified; omitting directory '${p}'`); continue; }
-    if (old && old.ino === n.ino) { no(`'${p}' and '${show}' are the same file`); continue; }
+    if (n.dir && !deep && !mv) { no(`-r not specified; omitting directory '${p}'`); continue; }
+    if (old === n && c.mac && mv) { if (dst.name === n.name) continue; } // 맥에서는 대소문자만 다른 이름으로 바꿀 수 있다
+    else if (old && old.ino === n.ino) { no(`'${p}' and '${show}' are the same file`); continue; }
     if (n.dir && dst.dir && isInside(c.fs, dst.dir, n.ino)) {
-      no(mv ? `cannot move '${p}' to a subdirectory of itself, '${show}'` : `cannot copy a directory, '${p}', into itself, '${show}'`);
+      if (c.mac && !mv) throw new Sim('폴더를 자기 자신 안으로 복사하는 일은 이 실습의 맥에서 지원하지 않아요.');
+      no(mv ? `cannot move '${p}' to a subdirectory of itself, '${show}'` : `cannot copy a directory, '${p}', into itself, '${show}'`, 'Invalid argument');
       continue;
     }
-    if (old && n.dir && !old.dir) { no(`cannot overwrite non-directory '${show}' with directory '${p}'`); continue; }
-    if (old && !n.dir && old.dir) { no(`cannot overwrite directory '${show}' with non-directory${mv ? '' : ` '${p}'`}`); continue; }
-    if (mv && old && old.dir && old.kids.size) { no(`cannot move '${p}' to '${show}': ${ERR.ENOTEMPTY}`); continue; }
+    if (old && n.dir && !old.dir) { no(`cannot overwrite non-directory '${show}' with directory '${p}'`, ERR.ENOTDIR); continue; }
+    if (old && !n.dir && old.dir) { no(`cannot overwrite directory '${show}' with non-directory${mv ? '' : ` '${p}'`}`, ERR.EISDIR); continue; }
+    if (mv && old && old.dir && old.kids.size) { no(`cannot move '${p}' to '${show}': ${ERR.ENOTEMPTY}`, ERR.ENOTEMPTY); continue; }
     if (old && o.n) continue;
-    if (old && o.i && !c.ask(`${cmd}: overwrite '${show}'? `)) continue;
+    if (old && o.i && !c.ask(`${cmd}: overwrite '${show}'? `)) { if (c.mac) c.fail('not overwritten'); continue; }
 
     const missing = dst.dir === null ? 'ENOENT' : !old && !n.dir && /\/$/.test(show) ? 'ENOTDIR' : null;
     const from = c.path(n.ino);
     if (mv) {
       const why = missing || (stuck(c, n) ? 'EPERM' : c.mayEdit(c.fs.get(n.up)) && c.mayEdit(c.fs.get(dst.dir)) ? null : 'EACCES');
-      if (why) { no(`cannot move '${p}' to '${show}': ${ERR[why]}`); continue; }
+      if (why) { no(`cannot move '${p}' to '${show}': ${ERR[why]}`, ERR[why]); continue; }
       if (old) c.fs.unlink(old.ino);
       c.fs.unlink(n.ino);
       c.fs.link(n.ino, dst.dir, dst.name);
-      if (o.v) c.out(`renamed '${p}' -> '${show}'\n`);
+      if (o.v) did(c, `renamed '${p}' -> '${show}'`);
     } else {
       if (missing) { no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${show}': ${ERR[missing]}`); continue; }
       if (!copyNode(c, o, n, dst, p, show, no)) continue;
     }
-    c.act(mv ? 'move' : 'copy', { from, to: c.path(c.fs.get(dst.dir).kids.get(dst.name)), over: !!old, dir: n.dir });
+    c.act(mv ? 'move' : 'copy', { from, to: c.path(c.fs.kid(c.fs.get(dst.dir), dst.name)), over: !!old && old !== n, dir: n.dir });
   }
   return code;
 }
@@ -199,15 +221,15 @@ function copyNode(c, o, n, dst, from, to, no) {
     no(`cannot create ${n.dir ? 'directory' : 'regular file'} '${to}': ${ERR.EACCES}`);
     return false;
   }
-  const keep = o.a || o.p ? { mode: n.mode, mtime: n.mtime } : { mode: n.mode & ~0o002 };
+  const keep = o.a || o.p ? { mode: n.mode, mtime: n.mtime } : { mode: n.mode & ~c.umask };
   const body = n.dir ? { dir: true, kids: new Map() } : { text: n.text, size: n.size };
   let ino = dst.ino;
   if (!old) ino = c.create(dst, { ...body, ...keep });
   else if (!old.dir) c.fs.set(ino, { ...body, mtime: keep.mtime || Date.now() });
-  if (o.v) c.out(`'${from}' -> '${to}'\n`);
+  if (o.v) did(c, `'${from}' -> '${to}'`);
   if (!n.dir) return true;
   return c.fs.list(n).map((k) => {
-    const at = { dir: ino, name: k.name, ino: c.fs.get(ino).kids.get(k.name) };
+    const at = { dir: ino, name: k.name, ino: c.fs.kid(c.fs.get(ino), k.name) };
     return copyNode(c, o, k, at, `${from}/${k.name}`, `${to}/${k.name}`, no);
   }).every(Boolean);
 }
@@ -216,7 +238,7 @@ function copyNode(c, o, n, dst, from, to, no) {
 
 function part(c, args, pick) {
   const { name } = c.t;
-  const { o, rest } = options(c, args.flatMap((a, i) => (/^-\d+$/.test(a) && args[i - 1] !== '-n' ? ['-n', a.slice(1)] : [a])));
+  const { o, rest } = options(c, args.flatMap((a, i) => (/^-\d+$/.test(a) && args[i - 1] !== '-n' && !(c.mac && args.slice(0, i).some((x) => x[0] !== '-')) ? ['-n', a.slice(1)] : [a])));
   if (o.n !== undefined && !/^[+-]?\d+$/.test(o.n)) return c.fail(`${name}: invalid number of lines: ‘${o.n}’`);
   const { got, bad } = read(c, rest, (p, why, dir) => (dir ? `${name}: error reading '${p}': ${why}` : `${name}: cannot open '${p}' for reading: ${why}`));
   if (o.f && got.length && got[0].path) watch(c, got[0].path);
@@ -256,14 +278,14 @@ function grepRe(pat, o) {
 /* ── 권한 ────────────────────────────────────────────────── */
 
 /* 640 같은 숫자와 u+x, g-w, o= 같은 기호를 모두 읽는다. 잘못된 표기면 null. */
-function newMode(spec, n) {
+function newMode(spec, n, umask) {
   if (/^[0-7]{1,4}$/.test(spec)) return parseInt(spec, 8);
   let mode = n.mode;
   for (const one of spec.split(',')) {
     const m = /^([ugoa]*)([-+=])([rwxX]*)$/.exec(one);
     if (!m) return null;
     const bits = (m[3].includes('r') ? 4 : 0) | (m[3].includes('w') ? 2 : 0) | (m[3].includes('x') || (m[3].includes('X') && (n.dir || mode & 0o111)) ? 1 : 0);
-    const mask = m[1] ? 0 : 0o002; // 대상을 안 적으면 기본 마스크(umask 002)만큼은 켜지 않는다
+    const mask = m[1] ? 0 : umask; // 대상을 안 적으면 기본 마스크(umask)만큼은 켜지 않는다
     for (const [k, shift] of [['u', 6], ['g', 3], ['o', 0]]) {
       if (m[1] && !m[1].includes('a') && !m[1].includes(k)) continue;
       const b = (bits << shift) & ~mask;
@@ -290,10 +312,10 @@ function eachTarget(c, o, paths, change) {
   return code;
 }
 
-const idOf = (host, name) => (name === 'root' ? 0 : 1000 + Object.keys(host.users).filter((u) => u !== 'root').indexOf(name));
+const idOf = (host, name) => (name === 'root' ? 0 : (host.os === 'mac' ? 501 : 1000) + Object.keys(host.users).filter((u) => u !== 'root').indexOf(name));
 const gidOf = (host, g) => {
   if (host.users[g]) return idOf(host, g);
-  return { sudo: 27, wheel: 10 }[g] || 1100 + [...new Set(Object.values(host.users).flat())].indexOf(g);
+  return { sudo: 27, wheel: host.os === 'mac' ? 0 : 10, staff: 20, everyone: 12, localaccounts: 61, admin: 80 }[g] ?? 1100 + [...new Set(Object.values(host.users).flat())].indexOf(g);
 };
 
 const helpText = (name) => {
@@ -319,11 +341,12 @@ const CMDS = {
     run(args, c) {
       const no = (why, code) => c.fail(`${c.r.bash}: cd: ${why}`, code);
       if (args.length > 1) return no('too many arguments');
-      let p = args[0] ?? Shell.home(c.s.user);
+      const home = Shell.home(c.host, c.s.user);
+      let p = args[0] ?? home;
       if (p === '-') {
-        if (!c.s.old) return no('OLDPWD not set');
-        p = c.path(c.s.old);
-        c.out(p + '\n');
+        if (!c.s.old && !c.mac) return no('OLDPWD not set');
+        p = c.path(c.s.old || c.s.cwd);
+        c.out((c.mac ? tilde(p, home) : p) + '\n');
       }
       if (/^-./.test(p)) throw new Usage(`${c.r.bash}: cd: ${p.slice(0, 2)}: invalid option\ncd: usage: cd [-L|[-P [-e]] [-@]] [dir]`);
       if (!p) return 0;
@@ -358,7 +381,7 @@ const CMDS = {
         (n.dir && !o.d ? dirs : files).push({ n, show: p });
       }
       const sort = (list) => {
-        list.sort((a, b) => (o.t && b.n.mtime - a.n.mtime) || (o.S && c.fs.size(b.n) - c.fs.size(a.n)) || byName(a.show, b.show));
+        list.sort((a, b) => (o.t && b.n.mtime - a.n.mtime) || (o.S && c.fs.size(b.n) - c.fs.size(a.n)) || c.fs.order(a.show, b.show));
         return o.r ? list.reverse() : list;
       };
       let first = true;
@@ -366,7 +389,7 @@ const CMDS = {
         if (!c.may(n, 4)) { code = c.fail(`ls: cannot open directory '${show}': ${ERR.EACCES}`, 2); return; }
         const list = c.fs.list(n).filter((k) => o.a || o.A || k.name[0] !== '.').map((k) => ({ n: k, show: k.name }));
         if (o.a) list.push({ n, show: '.' }, { n: c.fs.get(n.up), show: '..' });
-        if (rest.length > 1 || o.R) c.out(`${first ? '' : '\n'}${show}:\n`);
+        if (rest.length > 1 || (o.R && !(c.mac && first))) c.out(`${first ? '' : '\n'}${show}:\n`);
         first = false;
         printList(c, o, sort(list), true);
         c.act('list', { path: c.path(n.ino), names: list.map((x) => x.show).filter((x) => x !== '.' && x !== '..'), all: !!(o.a || o.A), long: !!o.l });
@@ -394,7 +417,7 @@ const CMDS = {
         const make = (w, show) => {
           if (!c.mayEdit(c.fs.get(w.dir))) { no('EACCES', show); return false; }
           c.act('new', { path: c.path(c.create(w, { dir: true, kids: new Map() })), dir: true });
-          if (o.v) c.out(`mkdir: created directory '${show}'\n`);
+          if (o.v) did(c, `mkdir: created directory '${show}'`);
           return true;
         };
         if (!o.p) {
@@ -471,7 +494,7 @@ const CMDS = {
         const guard = !o.f && !n.dir && !can(n, c.who, 2) ? 'write-protected ' : '';
         if ((o.i || guard) && !c.ask(`rm: remove ${guard}${what} '${show}'? `)) return false;
         c.fs.unlink(n.ino);
-        if (o.v) c.out(n.dir ? `removed directory '${show}'\n` : `removed '${show}'\n`);
+        if (o.v) did(c, `removed ${n.dir ? 'directory ' : ''}'${show}'`);
         return true;
       };
       for (const p of rest) {
@@ -554,7 +577,7 @@ const CMDS = {
       let i = 0;
       while (/^-[neE]+$/.test(args[i] || '')) [...args[i++].slice(1)].forEach((k) => { o[k] = true; });
       let text = args.slice(i).join(' ');
-      if (o.e) text = text.replace(/\\([nt\\])/g, (_, k) => ({ n: '\n', t: '\t', '\\': '\\' })[k]);
+      if (o.e || (c.mac && !o.E)) text = text.replace(/\\([nt\\])/g, (_, k) => ({ n: '\n', t: '\t', '\\': '\\' })[k]);
       c.out(text + (o.n ? '' : '\n'));
     },
   },
@@ -566,6 +589,10 @@ const CMDS = {
       const miss = (a) => { throw new Usage(`find: missing argument to \`${a}'`); };
       let i = 0;
       while (i < args.length && args[i][0] !== '-') i++;
+      if (c.mac && !i) { // 맥은 시작할 곳을 꼭 적어야 한다. 적지 않으면 -name의 글자를 하나씩 옵션으로 읽는다
+        const bad = [...(args[0] || '')].find((k) => !'-HLPEXdsxf'.includes(k));
+        throw new Usage(`find: missing starting point${bad ? ` -- ${bad}` : ''}`);
+      }
       const starts = i ? args.slice(0, i) : ['.'];
       const tests = [];
       let max = Infinity;
@@ -643,7 +670,7 @@ const CMDS = {
       } else ({ got: files, bad } = read(c, paths));
 
       const withName = deep || paths.length > 1;
-      const tint = (code, s) => (c.tty ? paint(code, s) : s);
+      const tint = (code, s) => (c.tty && !c.mac ? paint(code, s) : s); // 우분투와 달리 맥은 찾은 글자를 칠하지 않는다
       const colon = tint(36, ':');
       const keep = [];
       let base = 0;
@@ -678,8 +705,8 @@ const CMDS = {
         return { name: f.name, n: kinds.map((k) => all[k]), bytes: all.c };
       });
       if (rest.length > 1) rows.push({ name: 'total', n: kinds.map((_, i) => rows.reduce((s, r) => s + r.n[i], 0)), bytes: rows.reduce((s, r) => s + r.bytes, 0) });
-      const width = kinds.length === 1 && rest.length < 2 ? 1 : rest.length || c.t.from ? String(Math.max(...rows.map((r) => r.bytes))).length : 7;
-      rows.forEach((r) => c.out(r.n.map((n) => String(n).padStart(width)).join(' ') + (r.name === '-' ? '' : ' ' + r.name) + '\n'));
+      const width = c.mac ? 8 : kinds.length === 1 && rest.length < 2 ? 1 : rest.length || c.t.from ? String(Math.max(...rows.map((r) => r.bytes))).length : 7;
+      rows.forEach((r) => c.out(r.n.map((n) => String(n).padStart(width)).join(c.mac ? '' : ' ') + (r.name === '-' ? '' : ' ' + r.name) + '\n'));
       if (got.length) noteLines(c, got);
       return bad;
     },
@@ -695,7 +722,7 @@ const CMDS = {
       if (bad) return 2;
       const num = (s) => { const m = /^\s*(-?[\d.]+)([KMGT]?)/.exec(s); return m ? m[1] * (o.h ? 1024 ** ' KMGT'.indexOf(m[2] || ' ') : 1) : 0; };
       let list = got.flatMap((f) => chunks(f.text).map(plain));
-      list.sort((a, b) => ((o.n || o.h) && num(a) - num(b)) || byName(a, b));
+      list.sort((a, b) => ((o.n || o.h) && num(a) - num(b)) || c.fs.order(a, b));
       if (o.r) list.reverse();
       if (o.u) list = list.filter((s, i) => i === 0 || s !== list[i - 1]);
       c.out(list.map((s) => s + '\n').join(''));
@@ -718,7 +745,7 @@ const CMDS = {
       if (newMode(spec, { mode: 0 }) === null) throw usage(c, `invalid mode: ‘${spec}’`);
       return eachTarget(c, o, paths, (n, show) => {
         if (!['root', n.own].includes(c.who.name)) { c.err(`chmod: changing permissions of '${show}': ${ERR.EPERM}\n`); c.act('notowner', { path: c.path(n.ino), own: n.own, who: c.who }); return false; }
-        const mode = newMode(spec, n);
+        const mode = newMode(spec, n, c.umask);
         c.act('mode', { path: c.path(n.ino), dir: n.dir, own: n.own, grp: n.grp, a: n.mode, b: mode });
         c.fs.set(n.ino, { mode });
         return true;
@@ -754,7 +781,7 @@ const CMDS = {
     run(args, c) {
       if (!args.length) throw new Usage('usage: sudo [-u user] [command [arg ...]]');
       if (args[0][0] === '-') throw new Sim(`sudo의 ${args[0]} 옵션은 이 실습에서 지원하지 않아요.`);
-      if (c.who.name !== 'root' && !c.who.groups.some((g) => g === 'sudo' || g === 'wheel')) { c.act('nosudo', { who: c.who }); return c.fail(`${c.who.name} is not in the sudoers file.`); }
+      if (c.who.name !== 'root' && !c.who.groups.some((g) => ['sudo', 'wheel', 'admin'].includes(g))) { c.act('nosudo', { who: c.who }); return c.fail(`${c.who.name} is not in the sudoers file.`); }
       if (['cd', 'history', 'exit', 'help'].includes(args[0]) || (!CMDS[args[0]] && !REAL_CMDS.includes(args[0]) && !args[0].includes('/'))) return c.fail(`sudo: ${args[0]}: command not found`);
       const me = c.who;
       c.t.sudo = true;
@@ -789,7 +816,7 @@ const CMDS = {
       const groups = c.host.users[name];
       if (!groups) return c.fail(`groups: ‘${name}’: no such user`);
       c.act('who', { name, groups });
-      c.out((args[0] ? `${name} : ` : '') + groups.join(' ') + '\n');
+      c.out((args[0] && !c.mac ? `${name} : ` : '') + groups.join(' ') + '\n');
     },
   },
 
@@ -798,13 +825,24 @@ const CMDS = {
     run(args, c) {
       if (args.length) throw new Sim('hostname의 옵션은 이 실습에서 지원하지 않아요.');
       c.act('host', { name: c.host.name });
-      c.out(c.host.name + '\n');
+      c.out(c.host.name + (c.mac ? '.local' : '') + '\n');
+    },
+  },
+
+  uname: {
+    ko: '운영체제 확인', gist: '지금 쓰는 컴퓨터의 운영체제 이름을 보여줘요. `Linux`면 리눅스, `Darwin`이면 맥이에요.', opts: {}, more: 'amnoprsv',
+    run(args, c) {
+      options(c, args);
+      const name = c.mac ? 'Darwin' : 'Linux';
+      c.act('os', { name });
+      c.out(name + '\n');
     },
   },
 
   df: {
     ko: '디스크 남은 공간', gist: '디스크마다 전체, 사용량, 남은 공간을 보여줘요.', opts: { h: '크기를 읽기 쉬운 단위로' }, long: { 'human-readable': 'h' }, more: 'aBHiklPtTvx',
     run(args, c) {
+      if (c.mac) throw new Sim('맥의 df는 표의 모양이 달라요. 이 실습에서는 리눅스 서버의 df만 지원해요.');
       const { o } = options(c, args);
       const rows = (c.host.disks || [{ dev: '/dev/sda2', size: 50 * 1024 ** 3, base: 12 * 1024 ** 3, at: '/' }]).map((d) => {
         const used = d.base + (d.at === '/' ? 0 : c.fs.usage(c.fs.at(d.at)));
@@ -829,12 +867,12 @@ const CMDS = {
       const rows = [];
       let code = 0;
       const visit = (n, show, depth) => {
-        let sum = n.dir ? 4096 : c.fs.usage(n);
+        let sum = n.dir ? c.fs.dirUsage : c.fs.usage(n);
         if (n.dir && !c.may(n, 4)) code = c.fail(`du: cannot read directory '${show}': ${ERR.EACCES}`);
         else if (n.dir) for (const k of c.fs.list(n)) sum += visit(k, (show.endsWith('/') ? show : show + '/') + k.name, depth + 1);
         if (depth === 0 || (n.dir && depth <= max)) {
           rows.push({ path: show, size: sum });
-          c.out(`${o.h ? human(sum) : sum / 1024}\t${show}\n`);
+          c.out(`${c.mac ? (o.h ? human(sum, true).padStart(4) : sum / 512) : o.h ? human(sum) : sum / 1024}\t${show}\n`);
         }
         return sum;
       };
@@ -858,7 +896,7 @@ const CMDS = {
       if (!host) return c.fail(`ssh: Could not resolve hostname ${name}: Name or service not known`, 255);
       if (!host.users[user]) return c.fail(`${user}@${name}: Permission denied (publickey,password).`, 255);
       c.act('ssh', { from: c.s.host, to: name });
-      c.w.tabs[c.w.tab].stack.push({ host: name, user, cwd: host.fs.at(Shell.home(user)).ino, old: null });
+      c.w.tabs[c.w.tab].stack.push({ host: name, user, cwd: host.fs.at(Shell.home(host, user)).ino, old: null });
       c.out(`Last login: ${new Date(Date.now() - DAY).toString().slice(0, 24)} from 10.0.0.5\n`);
     },
   },
@@ -867,7 +905,7 @@ const CMDS = {
     ko: '접속 끝내기', gist: '지금 셸을 끝내고 나가요.',
     run(args, c) {
       const { stack } = c.w.tabs[c.w.tab];
-      c.out('logout\n');
+      c.out(c.mac ? '\n[Process completed]\n' : 'logout\n');
       if (stack.length === 1) { c.r.ui.closed = true; return 0; }
       const { host } = stack.pop();
       c.out(`Connection to ${host} closed.\n`);
@@ -879,13 +917,13 @@ const CMDS = {
 
   history: {
     ko: '명령 기록', gist: '지금까지 입력한 명령을 번호와 함께 보여줘요.',
-    run(args, c) { c.out((c.r.io.hist || []).map((s, i) => `${String(i + 1).padStart(5)}  ${s}\n`).join('')); },
+    run(args, c) { c.out((c.r.io.hist || []).map((s, i) => `${String(i + 1).padStart(5)}  ${s}\n`).slice(...(c.mac ? [-17, -1] : [0])).join('')); }, // 맥은 방금 친 history를 빼고 최근 16개만
   },
 
   help: {
     ko: '쓸 수 있는 명령 보기', gist: '이 실습에서 쓸 수 있는 명령을 모아 보여줘요.',
     run(args, c) {
-      const names = Object.keys(CMDS).filter((n) => c.w.hosts[c.s.host].disks || !['df', 'du', 'ssh'].includes(n));
+      const names = Object.keys(CMDS).filter((n) => c.host.disks || !(n === 'ssh' ? Object.keys(c.w.hosts).length < 2 : ['df', 'du'].includes(n)));
       c.r.out.push({ fd: 'sim', s: '쓸 수 있는 명령이에요. 이름 뒤에 --help를 붙이면 옵션을 볼 수 있어요.\n' + names.map((n) => `  ${n.padEnd(10)}${CMDS[n].ko}`).join('\n') });
     },
   },

@@ -1,6 +1,7 @@
 'use strict';
 /* 창 모양과 파일 화면
  *   기초     Ubuntu 바탕화면의 터미널 창 + 따로 떨어진 Windows 탐색기와 메모장
+ *   맥       macOS 바탕화면의 터미널 창 + 따로 떨어진 Finder와 텍스트 편집기. 기초의 자유 실습에서 고를 수 있다
  *   개발환경의 VS Code 창(프로젝트 탐색기 + 편집기 + 터미널)
  *   운영환경의 MobaXterm 창(서버 탭 + 원격 파일 목록 + 터미널)
  *
@@ -20,21 +21,28 @@ function compareDir(dir, a, b, all) {
     const same = before && after && before.text === after.text && before.mode === after.mode;
     return { n, path: joinOf(dir, name), state: !before ? 'new' : !after ? 'gone' : same || n.dir ? '' : 'mod' };
   }).filter((x) => all || x.state === 'new' || x.n.name[0] !== '.')
-    .sort((x, y) => y.n.dir - x.n.dir || byName(x.n.name, y.n.name));
+    .sort((x, y) => (!b.fs.mac && y.n.dir - x.n.dir) || byName(x.n.name, y.n.name)); // Finder는 폴더를 앞으로 모으지 않는다
 }
 
 /* ── Windows 11 탐색기 ─────────────────────────────────────── */
 
+const bytesOf = (n) => n.size ?? utf8.encode(n.text).length;
+const clock = (d) => `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${two(d.getMinutes())}`;
 const winType = (n) => (n.dir ? '파일 폴더' : { txt: '텍스트 문서', '': '파일' }[extOf(n.name)] || extOf(n.name).toUpperCase() + ' 파일');
 const winDate = (ms) => {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${two(d.getMinutes())}`;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${clock(d)}`;
 };
 
 class WinExplorer {
   constructor() {
+    this.el = el(this.html());
+    this.note = new Notepad();
+    this.el.append(this.note.el);
+  }
+  html() {
     const tool = (name, label = '') => `<span class="w-tool">${icon(name)}${label && `<em>${label}</em>`}</span>`;
-    this.el = el(`<section class="win" aria-label="Windows 탐색기 모습으로 본 현재 폴더">
+    return `<section class="win" aria-label="Windows 탐색기 모습으로 본 현재 폴더">
       <div class="w-win">
         <div class="w-tabs"><span class="w-tab">${art('folder', 16)}<b></b>${icon('x', 12)}</span><span class="w-plus">${icon('plus', 14)}</span><span class="w-ctl">${icon('min')}${icon('max', 14)}${icon('x')}</span></div>
         <div class="w-nav">${icon('back')}${icon('forward')}${icon('up')}${icon('refresh')}<div class="w-addr">${art('folder', 16)}<span></span></div><div class="w-find"><span></span>${icon('search', 14)}</div></div>
@@ -45,10 +53,11 @@ class WinExplorer {
         </div>
         <div class="w-foot"><span></span><em>두 번 누르면 쓸 수 있는 명령을 알려 줘요</em></div>
       </div>
-    </section>`);
-    this.note = new Notepad();
-    this.el.append(this.note.el);
+    </section>`;
   }
+  /* 이름 옆에 보여줄 칸들 */
+  get heads() { return ['수정한 날짜', '유형', '크기']; }
+  cells(n) { return [winDate(n.mtime), winType(n), n.dir ? '' : Math.ceil(bytesOf(n) / 1024).toLocaleString() + 'KB']; }
 
   update({ a, b, acts, name }) {
     const cwd = b.cwd;
@@ -80,9 +89,9 @@ class WinExplorer {
 
   pane(dir, items, titled, picked) {
     const rows = items.map(({ n, path, state }) => `<div class="w-row ${state} ${n.name[0] === '.' ? 'hid' : ''} ${picked.has(path) ? 'sel' : ''}" data-p="${esc(path)}">
-      <span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name)}</b></span><span>${winDate(n.mtime)}</span><span>${winType(n)}</span><span>${n.dir ? '' : Math.ceil((n.size ?? utf8.encode(n.text).length) / 1024).toLocaleString() + 'KB'}</span></div>`).join('');
+      <span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name)}</b></span>${this.cells(n).map((x) => `<span>${x}</span>`).join('')}</div>`).join('');
     return `<div class="w-pane">${titled ? `<p>${art('folder', 14)}${esc(dir)}</p>` : ''}
-      <div class="w-row head"><span>이름</span><span>수정한 날짜</span><span>유형</span><span>크기</span></div>
+      <div class="w-row head">${['이름', ...this.heads].map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="w-list">${rows || '<div class="w-empty">이 폴더는 비어 있습니다.</div>'}</div></div>`;
   }
   results({ hits }, { fs, cwd }) {
@@ -149,6 +158,50 @@ class Notepad {
   }
 }
 
+/* ── macOS Finder와 터미널 ─────────────────────────────────── */
+
+const LIGHTS = '<span class="lights"><i></i><i></i><i></i></span>'; // 창 왼쪽 위의 빨강·노랑·초록 단추
+
+/* 하는 일은 탐색기와 같아서 틀과 목록의 칸만 다르다. */
+class Finder extends WinExplorer {
+  html() {
+    const spots = (title, list) => `<em>${title}</em>${list.map(([i, name]) => `<span>${icon(i)}${name}</span>`).join('')}`;
+    return `<section class="win finder" aria-label="Finder 모습으로 본 현재 폴더">
+      <div class="w-win">${LIGHTS}
+        <nav class="w-side">${spots('즐겨찾기', [['wifi', 'AirDrop'], ['blocks', '응용 프로그램'], ['pc', '데스크탑'], ['doc', '문서'], ['download', '다운로드']])}${spots('위치', [['server', 'Macintosh HD']])}</nav>
+        <div class="f-body">
+          <div class="f-bar">${icon('back')}${icon('forward')}<span class="w-tab"><b></b></span>${icon('list')}${icon('share')}<div class="w-find">${icon('search', 14)}<span></span></div></div>
+          <div class="w-main"></div>
+          <div class="w-addr">${art('folder', 14)}<span></span></div>
+          <div class="w-foot"><span></span><em>두 번 누르면 쓸 수 있는 명령을 알려 줘요</em></div>
+        </div>
+      </div>
+    </section>`;
+  }
+  get heads() { return ['수정일', '크기', '종류']; }
+  cells(n) {
+    const d = new Date(n.mtime);
+    const size = n.dir || bytesOf(n);
+    return [`${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${clock(d)}`, n.dir ? '--' : size < 1000 ? `${size}바이트` : `${Math.round(size / 1000).toLocaleString()}KB`,
+      n.dir ? '폴더' : { txt: '일반 텍스트 문서', jpg: 'JPEG 이미지', log: '로그 파일', sh: '셸 스크립트' }[extOf(n.name)] || '문서'];
+  }
+}
+
+class MacFrame {
+  constructor() {
+    this.el = el(`<section class="os macos" aria-label="맥 터미널">
+      <div class="k-top"><b>터미널</b>${['셸', '편집', '보기', '윈도우', '도움말'].map((x) => `<span>${x}</span>`).join('')}<time></time></div>
+      <div class="k-win"><div class="k-bar">${LIGHTS}${art('folder', 15)}<b></b></div><div class="slot"></div></div>
+    </section>`);
+  }
+  attach(terms) { $('.slot', this.el).append(terms[0].el); }
+  update({ b }) {
+    const d = new Date();
+    $('time', this.el).textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]}) ${clock(d)}`;
+    $('.k-bar b', this.el).textContent = `${b.fs.mac ? `${nameOf(b.cwd)} — -zsh` : `${b.user} — ssh ${b.host}`} — 80×24`;
+  }
+}
+
 /* ── Ubuntu 바탕화면과 GNOME 터미널 ───────────────────────── */
 
 class UbuntuFrame {
@@ -168,7 +221,7 @@ class UbuntuFrame {
   update({ b }) {
     const d = new Date();
     $('time', this.el).textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${two(d.getHours())}:${two(d.getMinutes())}`;
-    $('.u-bar b', this.el).textContent = `${b.user}@${b.host}: ${b.cwd.replace(Shell.home(b.user), '~')}`;
+    $('.u-bar b', this.el).textContent = `${b.user}@${b.host}: ${tilde(b.cwd, Shell.home({}, b.user))}`;
   }
 }
 
@@ -256,7 +309,7 @@ class CodeFrame {
 /* ── MobaXterm ───────────────────────────────────────────── */
 
 const SERVER = { prod: '운영 서버', dev: '개발 서버', test: '테스트 서버' };
-const serverOf = (host) => /^[a-z]+/.exec(host)[0];
+const serverOf = (host) => /^[a-z]*/i.exec(host)[0];
 
 class MobaFrame {
   constructor({ tabs, onTab }) {

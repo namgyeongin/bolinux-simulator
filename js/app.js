@@ -1,6 +1,6 @@
 'use strict';
 /* 홈 화면, 실습 화면, 진행 기록
- * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습 */
+ * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습   #/basic/free/mac 맥에서 하는 자유 실습 */
 
 /* 진행 기록과 화면 설정은 이 브라우저에만(localStorage), 보던 자리는 이 탭에만(sessionStorage) 저장한다.
  * 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
@@ -11,7 +11,7 @@ const save = () => keep('localStorage', store);
 
 /* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
 const BRAND = ['보리눅스', '눈으로 보는 리눅스 시뮬레이터'];
-const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
+const GUI_LABEL = { ubuntu: 'Windows 화면', mac: 'Finder 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
 const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
 /* 단계 번호: 7단원의 두 번째 단계는 7-2. 종합 미션처럼 번호가 없는 단원은 이름을 그대로 쓴다. */
@@ -33,14 +33,15 @@ const unitList = (id, now) => `<ol class="units">${COURSES[id].units.map((x, u) 
   return `<li><a href="${linkOf(id, u, all ? 0 : keys.findIndex((k) => !store.done[k]))}" class="${all ? 'done' : ''}" ${u === now ? 'aria-current="page" autofocus' : ''}><i>${all ? icon('check', 14) : badgeOf(x)}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small style="--p:${(n / keys.length) * 100}%" title="실습 ${keys.length}개 중 ${n}개 완료">${n}/${keys.length}</small></a></li>`;
 }).join('')}</ol>`;
 
-/* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)는 현재 폴더 이름만 보여준다. */
+/* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)와 맥은 현재 폴더 이름만 보여준다. */
 function promptOf(w) {
   const { user, host } = Shell.sess(w);
-  const cwd = Shell.cwd(w);
-  const home = Shell.home(user);
-  const end = user === 'root' ? '# ' : '$ ';
-  if (Shell.host(w).bash !== 'bash') return `[${user}@${host} ${cwd === home ? '~' : esc(nameOf(cwd))}]${end}`;
-  return `<b class="a1 a32">${user}@${host}</b>:<b class="a1 a34">${esc(cwd === home || cwd.startsWith(home + '/') ? '~' + cwd.slice(home.length) : cwd)}</b>${end}`;
+  const { os, bash } = Shell.host(w);
+  const cwd = tilde(Shell.cwd(w), Shell.home({ os }, user));
+  const end = user === 'root' ? '# ' : os === 'mac' ? '% ' : '$ ';
+  if (os === 'mac') return `${user}@${host} ${esc(/^\/[^/]+$/.test(cwd) ? cwd : nameOf(cwd))} ${end}`;
+  if (bash !== 'bash') return `[${user}@${host} ${esc(nameOf(cwd))}]${end}`;
+  return `<b class="a1 a32">${user}@${host}</b>:<b class="a1 a34">${esc(cwd)}</b>${end}`;
 }
 
 /* 파일이나 접속 위치가 달라졌는가. 노드는 바뀔 때마다 새 객체가 되므로 참조만 비교하면 된다. */
@@ -52,14 +53,15 @@ const sshBanner = (host, user) => `<div class="m-hello"><p>• MobaXterm •</p>
 function makeFrame(course, { root, world, onTab }) {
   if (course.env === 'vscode') return new CodeFrame({ root: root || course.root, base: Shell.fs(world) });
   if (course.env === 'moba') return new MobaFrame({ tabs: course.tabs, onTab });
-  return new UbuntuFrame();
+  return course.env === 'mac' ? new MacFrame() : new UbuntuFrame();
 }
 
 /* ── 실습 화면 ───────────────────────────────────────────── */
 
 class Lab {
-  constructor(id, u, s) {
-    const course = COURSES[id];
+  /* other = 다른 환경에서 자유 실습을 할 때 과정에서 달라지는 것. courses/basic.js의 free.mac */
+  constructor(id, u, s, other) {
+    const course = { ...COURSES[id], ...other };
     const unit = u < 0 ? { name: '자유 실습', steps: [{ title: '마음껏 실험해 보세요', free: true }], ...course.free } : course.units[u];
     Object.assign(this, { id, u, s, course, unit, step: unit.steps[s], key: `${id}/${u + 1}/${s + 1}` });
     // 독립 실습은 보조 화면을 끄고 시작한다. 켤 수는 있지만 평소 설정에는 저장하지 않는다.
@@ -71,8 +73,8 @@ class Lab {
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
         <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
-        <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
-        <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(course.env === 'ubuntu' ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
+        <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
+        <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['ubuntu', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
       <aside class="guide" aria-label="해설과 미션"></aside>
       <div class="desk"><section class="coach" aria-label="방금 실행한 명령의 해설" aria-live="polite"></section></div>
@@ -81,7 +83,7 @@ class Lab {
     this.guide = $('.guide', this.el);
     this.desk = $('.desk', this.el); // 터미널 창과 그 아래의 해설
     this.motion = new Motion({ show: (which) => this.show(which), all: store.says });
-    this.win = course.env === 'ubuntu' ? new WinExplorer() : null;
+    this.win = course.env === 'ubuntu' ? new WinExplorer() : course.env === 'mac' ? new Finder() : null; // 터미널과 따로 떨어진 파일 창
     this.el.append(...[this.motion.el, this.win?.el, cutEl('g', '해설과 터미널'), cutEl('o', '터미널과 보조 화면'), this.win && cutEl('t', '터미널과 탐색기', true)].filter(Boolean));
     this.size = store.size[course.env] ||= {};
     this.resize(this.size);
@@ -153,7 +155,7 @@ class Lab {
     this.world = res.world;
     this.log.push(res);
     if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line, known: { ...this.known } });
-    if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 연결했어요.' });
+    if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 시작했어요.' });
     this.learn(res);
     this.play(res);
     this.check();
@@ -173,13 +175,20 @@ class Lab {
     // 파이프나 권한처럼 Windows와 비교하면 오해하기 쉬운 동작에서는 접고, 오타처럼 무관한 입력에서는 그대로 둔다.
     const t = traces.at(-1);
     if (!['word', 'who', undefined].includes(kind) && !(t.name === 'echo' && !t.sink)) this.fit = kind === 'tree' || (kind === 'flow' && pipes.at(-1).length === 1 && (!!t.sink || ['cat', 'head', 'tail', 'less'].includes(t.name)));
+    if (!Shell.fs(this.world).mac && this.course.env === 'mac') this.fit = false; // Finder로는 ssh로 접속한 서버 안을 볼 수 없다
     this.layout();
     const scenes = scenesOf(res, {
-      target: this.step.target, title: this.said ? this.said.title : '', hosts: this.course.tabs || Object.keys(this.world.hosts),
-      path: pathOf(res.world), was: pathOf(res.was), remote: this.course.env !== 'ubuntu',
+      target: this.step.target, title: this.said ? this.said.title : '', was: this.net(res.was).path, ...this.net(res.world),
     });
-    if (scenes.length) this.motion.load({ line: res.line, scenes });
+    if (scenes.length) this.motion.load({ line: res.line, mac: Shell.fs(res.was).mac, scenes });
     else this.show('b');
+  }
+  /* 서버 그림에 필요한 것: pc 내 컴퓨터의 이름, hosts 서버들, path 지금까지 접속한 서버. 기초 실습은 우분투 한 대뿐이라 내 컴퓨터를 그리지 않는다. */
+  net(world) {
+    const { env, tabs } = this.course;
+    const own = env === 'mac' ? 1 : 0; // 맥에서는 첫 번째 컴퓨터가 내 컴퓨터다
+    const hosts = tabs || Object.keys(world.hosts);
+    return { hosts: hosts.slice(own), path: pathOf(world).slice(own), pc: env === 'ubuntu' ? '' : own ? hosts[0] : '내 PC' };
   }
   /* 명령을 실행하지 않을 때의 모습: 지금 어디에 있는지 보여준다. */
   rest(say = '명령을 입력하면 여기서 움직임으로 보여줘요. 폴더나 파일을 **누르면** 쓸 수 있는 명령을 알려 줘요.') {
@@ -202,7 +211,7 @@ class Lab {
     this.known = {};
     const now = snapOf(this.world);
     this.shot = { a: now, b: now, acts: [], name: '' };
-    this.motion.load({ scenes: [(m, box) => hostScene(m, box, { hosts: this.course.tabs, path: pathOf(this.world), remote: true })] }, true);
+    this.motion.load({ scenes: [(m, box) => hostScene(m, box, this.net(this.world))] }, true);
     this.drawKnown();
     this.term.refit();
     this.term.focus();
@@ -215,7 +224,7 @@ class Lab {
     this.log.length = last.count;
     this.known = last.known;
     this.term.closePager();
-    this.term.note(`${ticks(last.line)} 실행 전으로 되돌렸어요. 실제 리눅스에는 없는 기능이에요.`);
+    this.term.note(`${ticks(last.line)} 실행 전으로 되돌렸어요. 실제 터미널에는 없는 기능이에요.`);
     this.term.ready();
     this.say(null);
     this.rest('마지막 명령을 실행하기 전 상태로 돌아왔어요.');
@@ -304,7 +313,7 @@ class Lab {
   buttons() {
     const b = $('[data-do=undo]', this.el);
     b.disabled = !this.past.length;
-    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
+    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
   }
 
   onClick(e) {
@@ -315,6 +324,7 @@ class Lab {
       undo: () => this.undo(),
       reset: () => { this.el.classList.remove('passed'); this.begin(); },
       demo: () => { this.term.focus(); this.term.demo(this.step.demo); },
+      fill: () => this.term.fill(b.textContent),
       says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
       check: () => this.check(true),
       hint: () => { this.hints++; this.drawHints(); },
@@ -423,9 +433,22 @@ class Lab {
       old ? old.replaceWith(cell) : box.append(cell);
     });
   }
+  /* 리눅스와 맥을 오가는 버튼과, 두 환경에서 달라지는 점 */
+  envsHtml() {
+    const { mac, vary } = COURSES[this.id].free;
+    if (!mac) return '';
+    const on = this.course.env === 'mac';
+    const side = (is, name, text) => `<p class="${is ? 'on' : ''}"><i>${name}</i><span>${rich(text)}</span></p>`;
+    return `<nav class="envs" aria-label="실습 환경">${[['', '리눅스', 'Ubuntu · bash'], ['/mac', '맥', 'macOS · zsh']].map(([to, name, sub], i) => `<a href="#/${this.id}/free${to}" ${on === !!i ? 'aria-current="page"' : ''}><b>${name}</b><span>${sub}</span></a>`).join('')}</nav>
+      <p><b>실무에서는 내 환경부터 확인하세요.</b> 같은 명령도 운영체제와 셸(명령을 읽고 실행해 주는 프로그램)에 따라 옵션과 결과가 조금씩 달라요. 처음 쓰는 터미널이라면 <code>uname</code>을 입력해 보세요. <code>Linux</code>면 리눅스, <code>Darwin</code>이면 맥이에요.</p>
+      <details class="vary" ${on ? 'open' : ''}><summary>리눅스와 맥은 무엇이 다른가요?${icon('down', 14)}</summary>
+        <p>명령을 누르면 터미널에 적어 드려요. Enter를 누르고, 환경을 바꿔서 한 번 더 해 보세요.</p>
+        <ul>${vary.map(([line, linux, apple]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${side(!on, '리눅스', linux)}${side(on, '맥', apple)}</li>`).join('')}</ul>
+        <p><b>옵션은 이름 앞에, 이름은 대소문자까지 그대로</b> 적으면 어디서나 통해요. 회사 서버는 대부분 리눅스라서, 맥을 쓰더라도 접속한 뒤에는 리눅스 문법을 써요.</p></details>`;
+  }
   freeHtml() {
-    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id'], '서버': this.course.env === 'moba' ? ['hostname', 'ssh', 'df', 'du'] : [], '화면': ['clear', 'history', 'help'] };
-    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p>${Object.entries(groups).filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
+    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id'], '환경과 서버': ['uname', ...({ moba: ['hostname', 'ssh', 'df', 'du'], mac: ['ssh'] }[this.course.env] || [])], '화면': ['clear', 'history', 'help'] };
+    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }
@@ -464,9 +487,9 @@ class Home {
       ['m', '독립 실습', '보조 화면 없이 터미널만 보고 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
     ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
     const road = ids.map((id) => `<li><button data-to="${id}">${mark(id)}<b>${COURSES[id].name}</b><span>${COURSES[id].card.when}</span></button></li>`).join('');
-    const free = ids.map((id) => {
-      const { name, card, free: unit } = COURSES[id];
-      return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(COURSES[id], unit, {}))}<u></u></code><span><b>${name.replace(' 실습', '')}</b>${card.tags.join(' · ')}</span></a></li>`;
+    const free = ids.flatMap((id) => [[id, `#/${id}/free`, {}], [id, `#/${id}/free/mac`, COURSES[id].free.mac]]).filter(([, , other]) => other).map(([id, to, other]) => {
+      const course = { ...COURSES[id], ...other };
+      return `<li><a href="${to}"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', other.env ? '(맥)' : '')}</b>${course.card.tags.join(' · ')}</span></a></li>`;
     }).join('');
     const cards = ids.map((id) => {
       const { name, card, units } = COURSES[id];
@@ -494,7 +517,7 @@ class Home {
         <h2 class="sec">어떤 실습을 할까요?</h2>
         <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
         <ol class="road">${road}</ol>
-        <section class="play"><div><h3>자유 실습</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul></div></section>
+        <section class="play"><div><h3>자유 실습</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul><p>같은 명령도 리눅스와 맥에서 결과가 조금 달라요. 실무에서는 <b>내 환경부터 확인</b>하세요.</p></div></section>
         <div class="cards">${cards}</div>
         <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
@@ -553,7 +576,7 @@ function route() {
   page?.destroy();
   bubble.hidePopover();
   const course = Object.hasOwn(COURSES, id || '') && COURSES[id];
-  if (course && u === 'free') page = new Lab(id, -1, 0);
+  if (course && u === 'free') page = new Lab(id, -1, 0, s === 'mac' && course.free.mac);
   else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);
   else page = new Home();
   const home = page instanceof Home;

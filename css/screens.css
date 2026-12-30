@@ -1,4 +1,4 @@
-/* 실제 화면을 본뜬 창들: 터미널, Ubuntu, Windows 11 탐색기, VS Code, MobaXterm */
+/* 실제 화면을 본뜬 창들: 터미널, Ubuntu, Windows 11 탐색기, macOS, VS Code, MobaXterm */
 
 /* ── 터미널 ── */
 
@@ -107,6 +107,35 @@
 .n-foot { flex: none; display: flex; align-items: center; height: 25px; background: #f7f9fc; border-top: 1px solid #e6eaf0; font-size: 11.8px; color: #454545; white-space: nowrap; overflow: hidden; } .n-foot span { padding: 0 11px; } .n-foot span + span { border-left: 1px solid #dde2e9; } .n-foot span:nth-child(3) { margin-left: auto; border: 0; }
 @container note (max-width: 340px) { .n-foot span:nth-child(n + 4), .n-tabs > .i-plus { display: none; } .n-tabs .w-ctl .i { padding: 9px 7px; } }
 @container note (max-height: 190px) { .n-menu { display: none; } }
+
+/* ── macOS 터미널과 Finder. Finder는 탐색기의 모양 위에 다른 점만 덧입힌다 ── */
+
+.os.macos, .win.finder { background: radial-gradient(70% 62% at 12% 104%, #ffb072, transparent 66%), radial-gradient(80% 74% at 96% 88%, #e0548f, transparent 64%), linear-gradient(158deg, #24489c, #5f51c4 54%, #a64fa6); }
+.os.macos { container-type: inline-size; border-radius: 15px; box-shadow: var(--shadow); }
+.k-top { flex: none; display: flex; align-items: center; gap: 17px; height: 27px; padding: 0 14px; background: #0000003b; color: #fff; font: 500 12.8px var(--win); white-space: nowrap; overflow: hidden; } .k-top b { font-weight: 700; } .k-top time { margin-left: auto; }
+.k-win { flex: 1; min-height: 0; margin: 12px; display: flex; flex-direction: column; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px #000000b0, 0 20px 44px -12px #000000b8; }
+.k-bar { position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 74px; background: #3a393d; box-shadow: inset 0 1px #ffffff26, inset 0 -1px #00000070; color: #dedde0; } .k-bar b { font: 600 13px var(--win); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lights { position: absolute; z-index: 1; left: 12px; top: 10px; display: flex; gap: 8px; } .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.macos .term { --tbg: #1e1e1e; --tfg: #f1f1f1; --t1: #ff6f61; --t2: #62d26f; --t4: #72adff; --t5: #df86e6; --t6: #62d6d6; font-family: Menlo, Consolas, D2Coding, 'Malgun Gothic', monospace; }
+:is(.macos, .finder) .art-folder { filter: hue-rotate(168deg) saturate(.9); }
+
+.finder .w-win { position: relative; flex-direction: row; border-radius: 11px; } .finder .lights { left: 14px; top: 15px; }
+.finder .w-side { width: 142px; padding: 38px 8px 8px; background: #ece9ef; border-color: #d9d6de; } .finder .w-side em { display: block; padding: 8px 8px 2px; font-size: 11px; font-weight: 600; color: #8c8993; } .finder .w-side span { height: 25px; padding: 0 8px; gap: 8px; color: #2b2a2e; } .finder .w-side .i { color: #2f7bf0; }
+.f-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f-bar { flex: none; display: flex; align-items: center; gap: 13px; height: 42px; padding: 0 12px 0 14px; background: #fbfafc; border-bottom: 1px solid #e2e0e6; color: #6a6870; } .f-bar > .i:nth-child(2) { opacity: .4; }
+.finder .w-tab { flex: 1; width: auto; height: auto; padding: 0; background: none; } .finder .w-tab b { font-size: 14px; font-weight: 700; color: #29282c; } .finder .w-find { width: 34%; border: 0; border-radius: 7px; background: #ecebef; }
+.finder .w-row { grid-template-columns: minmax(128px, 1fr) 138px 62px minmax(56px, 118px); } .finder .w-row.found { grid-template-columns: minmax(100px, 1fr) 1.6fr; }
+.finder .w-row > span:nth-child(3) { padding: 0; text-align: right; } .finder .w-row > span:nth-child(4) { padding-left: 14px; text-align: left; }
+.finder .w-list .w-row:nth-child(even) { background: #f4f4f6; } .finder .w-list .w-row:hover { background: #e9f0fd; } .finder .w-list .w-row.sel { background: #cfe1fd; }
+.finder .w-row > span:first-child::before { content: ''; flex: none; width: 7px; color: #8d8a94; } .finder .w-row > span:has(> .art-folder)::before { content: '›'; }
+.finder .w-addr { flex: none; height: 25px; padding: 0 12px; border: 0; border-top: 1px solid #e4e2e8; border-radius: 0; background: #fbfafc; font-size: 12px; } .finder .w-foot { background: #fbfafc; border-color: #e4e2e8; }
+.finder .n-win { border-radius: 11px; } .finder .n-tabs { position: relative; justify-content: center; align-items: center; height: 32px; padding: 0 12px 0 74px; background: #f1f0f3; border-bottom: 1px solid #dddbe1; } .finder .n-tabs > .on { background: none; } .finder .n-tabs b { font-weight: 650; } .finder .n-tabs > :not(.on) b { font-weight: 400; color: #77747e; }
+.finder .n-tabs :is(.art, .i-x), .finder .n-tabs > .i, .finder :is(.n-menu, .n-foot) { display: none; }
+.finder .w-ctl { position: absolute; left: 12px; top: 10px; display: flex; gap: 8px; margin: 0; } .finder .n-tabs .w-ctl .i { display: block; box-sizing: border-box; width: 12px; height: 12px; padding: 0; border-radius: 50%; color: transparent; background: #febc2e; } .finder .n-tabs .w-ctl .i-max { background: #28c840; } .finder .n-tabs .w-ctl .i-x { order: -1; background: #ff5f57; }
+.finder .n-text { font-family: Menlo, Consolas, D2Coding, 'Malgun Gothic', monospace; font-size: 13px; }
+@container (max-width: 430px) { .k-top span:nth-of-type(n + 4) { display: none; } }
+@container (max-width: 520px) { .finder .f-bar { padding-left: 80px; } .f-bar > :is(.i-list, .i-share) { display: none; } }
+@container (max-width: 400px) { .finder .w-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
 
 /* ── VS Code (Dark Modern) ── */
 

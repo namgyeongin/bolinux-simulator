@@ -4,7 +4,7 @@
  * 과정: { name, card 홈의 소개, env 화면 종류, user, hosts, units }  번호는 index.html에서 불러온 순서대로 저절로 붙는다.
  * card: { when 누가 고르면 좋은가, text 배우는 내용, tags 쓰는 화면, show 미리 보기에서 칠 명령, color, wide 한 줄을 다 쓰는 카드인가 }
  * 단원: { no, name, sum, home 홈 폴더 내용, fs 최상위 폴더 추가, steps }  home·fs·cwd는 단계마다 다시 정할 수 있다.
- * free: 자유 실습에서 쓸 폴더 내용
+ * free: 자유 실습에서 쓸 폴더 내용. mac이 있으면 맥에서도 해 볼 수 있다
  * 단계는 세 종류이고, 글 안의 `코드`와 **강조**는 화면에서 꾸며진다.
  *   개념      { title, body, demo 시연할 명령, parts [글자, 뜻] }
  *   따라 하기 { title, why, what, read, use, cmd 입력할 명령, ok? }
@@ -37,6 +37,9 @@ const TEAM_PLAN = '/srv/team/plan.txt';
 const planFor = (x, name, groups, bit) => !!x.node(TEAM_PLAN) && can(x.node(TEAM_PLAN), { name, groups }, bit);
 const jpgs = (x, dir) => x.names(`/home/user/${dir}`).filter((n) => n.endsWith('.jpg')).length;
 
+/* 우분투 서버 한 대. 맥에서 연습할 때는 ssh로 접속해 볼 서버가 된다. */
+const UBUNTU = { bash: 'bash', users: { root: ['root'], user: ['user', 'sudo', 'team'], minsu: ['minsu', 'team'], jiwoo: ['jiwoo'] } };
+
 COURSES.basic = {
   name: '기초 실습', env: 'ubuntu', user: 'user',
   card: {
@@ -44,14 +47,26 @@ COURSES.basic = {
     text: '여기서 시작하세요. 익숙한 Windows 탐색기와 나란히 보면서, 폴더 이동부터 권한까지 한 단원씩 익혀요.',
     show: ['pwd', 'ls', 'cat memo.txt', 'cd docs', 'ls -l'],
   },
-  hosts: { ubuntu: { bash: 'bash', users: { root: ['root'], user: ['user', 'sudo', 'team'], minsu: ['minsu', 'team'], jiwoo: ['jiwoo'] } } },
+  hosts: { ubuntu: UBUNTU },
   free: {
     home: {
-      'memo.txt': '오전 10시 회의\n', 'report.txt': F('4분기 보고서\n', { mode: 0o664 }), 'app.log': APP_LOG,
+      'memo.txt': '오전 10시 회의\n', 'report.txt': '4분기 보고서\n', 'app.log': APP_LOG,
       docs: { 'guide.txt': '안내\n', 'plan.txt': '올해 계획\n', 'to do.txt': '이름에 띄어쓰기가 있는 파일\n' }, notes: { 'todo.txt': '연습하기\n' }, photos: { 'sea.jpg': 'jpg', 'mountain.jpg': 'jpg' },
     },
     homes: { minsu: { 'diary.txt': F('비밀 일기\n', { mode: 0o600 }) } },
     fs: { data: { 'sales.csv': '1월,120\n2월,135\n3월,98\n' } },
+    /* 똑같이 쳐도 결과가 다른 명령: [명령, 리눅스에서는, 맥에서는] */
+    vary: [
+      ['uname', '`Linux`라고 답해요', '`Darwin`이라고 답해요'],
+      ['ls docs -l', '`docs` 안을 자세히 보여줘요', '`-l`도 이름으로 읽어서 오류가 나요'],
+      ['cat MEMO.txt', '그런 파일이 없다고 해요', '`memo.txt`를 찾아서 보여줘요'],
+      ['find -name "*.txt"', '지금 폴더에서 찾아요', '찾을 곳을 적지 않아서 오류가 나요'],
+      ['cp -r docs/ photos', '`docs` 폴더가 통째로 들어가요', '`docs` 안의 파일만 들어가요'],
+      ['rm docs/*', '묻지 않고 바로 지워요', '정말 지울지 한 번 물어봐요'],
+      ['ll', '자세한 목록이 나와요', '그런 명령이 없다고 해요'],
+    ],
+    /* 같은 파일을 맥에서 다뤄 본다. ssh ubuntu로 접속하면 그 안에서는 다시 리눅스다. */
+    mac: { env: 'mac', card: { tags: ['macOS 터미널', 'Finder'] }, hosts: { 'MacBook-Air': { os: 'mac', bash: 'zsh', users: { root: ['wheel'], user: ['staff', 'everyone', 'localaccounts', 'admin'], minsu: ['staff', 'everyone', 'localaccounts'] } }, ubuntu: UBUNTU } },
   },
   units: [
     /* ───────────────────────── 01 ───────────────────────── */
@@ -72,7 +87,7 @@ COURSES.basic = {
           partsIn: 'why', parts: [['user', '내 계정'], ['@ubuntu', '컴퓨터 이름'], [':~', '현재 위치'], ['$', '입력을 기다림']],
           what: '`$` 뒤에 `whoami`를 입력하고 Enter를 누르세요. *Who am I?*를 붙여 쓴 명령으로, 지금 어떤 계정으로 일하는지 물어봐요.',
           read: '아랫줄에 `user`가 나와요. **`$`가 있는 줄은 내가 입력한 줄, 없는 줄은 컴퓨터가 대답한 줄**이에요.',
-          use: '모르는 글자가 나오면 **마우스로 긁어 보세요.** 프롬프트의 `@`, `~`, `$`는 물론이고, 입력한 명령과 출력된 글자의 뜻도 바로 알려 드려요.',
+          use: '모르는 글자가 나오면 **마우스로 긁어 보세요.** 프롬프트의 `@`, `~`, `$`는 물론이고, 입력한 명령과 출력된 글자의 뜻도 바로 알려 드려요. 프롬프트의 모양은 컴퓨터마다 달라서 맥은 `$` 대신 `%`로 끝나요. 같은 명령도 결과가 조금씩 다를 수 있으니 **실무에서는 내가 쓰는 환경부터 확인하세요.**',
           cmd: 'whoami',
         },
         {

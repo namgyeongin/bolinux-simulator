@@ -3,13 +3,14 @@
  * Shell.run(world, line, io)는 원래 world를 바꾸지 않고, 바뀐 world와 실행 기록을 돌려준다.
  * 모션그래픽과 탐색기, 채점은 이 기록만 읽는다. 그래서 '다시 보기'가 명령을 다시 실행하지 않는다.
  *
- * world = { hosts: { 이름: { name, bash, fs, users, disks?, live? } }, tabs: [{ stack: [{ host, user, cwd, old }] }], tab, code } */
+ * world = { hosts: { 이름: { name, bash, os?, fs, users, disks?, live? } }, tabs: [{ stack: [{ host, user, cwd, old }] }], tab, code }
+ * os가 'mac'인 컴퓨터는 zsh와 BSD 명령처럼 움직인다. 맥의 문장은 mac.js에 있다. */
 
 class Sim extends Error {}    // 시뮬레이터가 지원하지 않는 기능
 class Syntax extends Error {} // bash 문법 오류
 class Usage extends Error {}  // 명령의 옵션·인수 오류
 class Need extends Error {    // 입력이 더 필요함: more(다음 줄), ask(y/n 질문), stdin(표준 입력)
-  constructor(kind) { super(kind); this.kind = kind; }
+  constructor(kind, open = '') { super(kind); Object.assign(this, { kind, open }); } // open 아직 닫히지 않은 것. zsh는 이것을 다음 줄 앞에 보여준다
 }
 
 /* ── 1. 한 줄을 토큰으로 나누기 ───────────────────────────── */
@@ -17,12 +18,13 @@ class Need extends Error {    // 입력이 더 필요함: more(다음 줄), ask(
 const OPS = /^(2>&1|&>|2>>|2>|>>|<<|&&|\|\||[|;<>&()])/;
 const REDIRS = ['>', '>>', '<', '2>', '2>>', '&>', '2>&1'];
 
-function lex(src) {
+/* zsh는 직접 입력한 줄에서 #을 메모로 보지 않는다. */
+function lex(src, zsh) {
   const out = [];
   let i = 0;
   while (i < src.length) {
     if (/\s/.test(src[i])) { i++; continue; }
-    if (src[i] === '#') break;
+    if (src[i] === '#' && !zsh) break;
     const op = OPS.exec(src.slice(i));
     if (op) { out.push({ op: op[0], raw: op[0] }); i += op[0].length; continue; }
 
@@ -32,13 +34,13 @@ function lex(src) {
     while (i < src.length && !/[\s|;<>&()]/.test(src[i])) {
       if (src[i] === "'") {
         const end = src.indexOf("'", i + 1);
-        if (end < 0) throw new Need('more');
+        if (end < 0) throw new Need('more', 'quote');
         parts.push({ t: src.slice(i + 1, end), q: 1 });
         i = end + 1;
       } else if (src[i] === '"') {
         parts.push({ t: '', q: 2 });
         for (i++; src[i] !== '"'; i++) {
-          if (i >= src.length) throw new Need('more');
+          if (i >= src.length) throw new Need('more', 'dquote');
           if (src[i] === '\\' && '"\\$`'.includes(src[i + 1])) parts.push({ t: src[++i], q: 1 }, { t: '', q: 2 });
           else parts[parts.length - 1].t += src[i];
         }
@@ -84,7 +86,7 @@ function parse(tokens) {
     }
   }
   if (!empty()) list.push({ pipe: [...pipe, cmd], next: ';' });
-  else if (pipe.length || (list.length && list[list.length - 1].next !== ';')) throw new Need('more');
+  else if (pipe.length || (list.length && list.at(-1).next !== ';')) throw new Need('more', pipe.length ? 'pipe' : list.at(-1).next === '&&' ? 'cmdand' : 'cmdor');
   return list;
 }
 
@@ -106,7 +108,7 @@ const Shell = {
   host: (w) => w.hosts[Shell.sess(w).host],
   fs: (w) => Shell.host(w).fs,
   cwd: (w) => Shell.fs(w).path(Shell.sess(w).cwd),
-  home: (user) => (user === 'root' ? '/root' : '/home/' + user),
+  home: ({ os }, user) => (os === 'mac' ? (user === 'root' ? '/var/root' : '/Users/' + user) : user === 'root' ? '/root' : '/home/' + user),
   who: (w, name = Shell.sess(w).user) => ({ name, groups: Shell.host(w).users[name] }),
 
   copy: (w) => ({
@@ -126,7 +128,7 @@ const Shell = {
     try {
       r.line(line);
     } catch (e) {
-      if (e instanceof Need) return { line, was: world, world, out: r.out, pipes: [], need: e.kind };
+      if (e instanceof Need) return { line, was: world, world, out: r.out, pipes: [], need: e.kind, open: e.open };
       throw e;
     }
     r.w.code = r.code;
@@ -149,9 +151,9 @@ class Runner {
   line(line) {
     let list;
     try {
-      list = parse(lex(line));
+      list = parse(lex(line, this.zsh));
     } catch (e) {
-      if (e instanceof Syntax) { this.out.push({ fd: 2, s: `${this.bash}: ${e.message}\n` }); this.syntax = true; this.code = 2; return; }
+      if (e instanceof Syntax) { const s = `${this.bash}: ${e.message}\n`; this.out.push({ fd: 2, s: this.mac ? macErr(s) : s }); this.syntax = true; this.code = 2; return; }
       if (e instanceof Sim) return this.limit(e.message);
       throw e;
     }
@@ -163,6 +165,8 @@ class Runner {
   }
 
   get bash() { return Shell.host(this.w).bash; }
+  get mac() { return Shell.host(this.w).os === 'mac'; }
+  get zsh() { return this.mac && !this.depth; } // 맥에서도 스크립트는 bash가 실행한다
   limit(text) { this.sim = text; this.out.push({ fd: 'sim', s: text }); this.code = 1; }
 
   pipe(cmds) {
@@ -175,14 +179,19 @@ class Runner {
       const c = new Ctx(this, t, i < cmds.length - 1 ? 'pipe' : 'tty');
       try {
         if (/^[A-Za-z_]\w*=/.test(cmd.words[0]?.raw)) throw new Sim('변수 만들기(이름=값)는 지원하지 않아요.');
+        if (this.zsh) this.sure(c, cmd.words);
         t.argv = cmd.words.flatMap((w) => this.expand(w));
         t.code = c.redirect(cmd.redirs) ? c.exec(t.argv) : 1;
       } catch (e) {
-        if (!(e instanceof Sim)) throw e;
-        t.sim = e.message;
         t.code = 1;
-        this.limit(e.message);
-        break;
+        if (e instanceof Usage) { // zsh가 명령을 실행하기 전에 멈췄다
+          t.name = cmd.words[0]?.raw || '';
+          if (e.message) c.fail(e.message);
+        } else if (e instanceof Sim) {
+          t.sim = e.message;
+          this.limit(e.message);
+          break;
+        } else throw e;
       }
       stdin = c.fd[1] === 'pipe' ? t.out : '';
       this.code = t.code;
@@ -195,10 +204,19 @@ class Runner {
     return { fs: Shell.fs(this.w).clone(), cwd: Shell.cwd(this.w), host, user };
   }
 
+  /* zsh는 rm 뒤에 *만 적거나 폴더/*를 적으면 정말 지울지 먼저 묻는다. */
+  sure(c, words) {
+    const all = words[0]?.raw === 'rm' && words.find((w) => /^(.*\/)?\*$/.test(w.raw));
+    if (!all) return;
+    const { ino } = c.fs.walk(this.expand({ parts: [{ t: all.raw.slice(0, -1), q: 0 }] })[0] || '.', c.s.cwd, c.who);
+    const n = ino && c.fs.list(c.fs.get(ino)).filter((k) => k.name[0] !== '.').length;
+    if (n && !c.ask(`zsh: sure you want to delete ${n === 1 ? 'the only file' : n > 100 ? 'more than 100 files' : `all ${n} files`} in ${c.path(ino)} [yn]? `)) throw new Usage('');
+  }
+
   /* 단어 하나를 실제 인수들로 펼친다: ~, $변수, 와일드카드 */
   expand(word) {
     const user = Shell.sess(this.w).user;
-    const vars = { HOME: Shell.home(user), USER: user, PWD: Shell.cwd(this.w), HOSTNAME: Shell.host(this.w).name, SHELL: '/bin/bash', '?': String(this.code) };
+    const vars = { HOME: Shell.home(Shell.host(this.w), user), USER: user, PWD: Shell.cwd(this.w), HOSTNAME: Shell.host(this.w).name, SHELL: this.mac ? '/bin/zsh' : '/bin/bash', '?': String(this.code) };
     const chars = [];
     word.parts.forEach(({ t, q }, i) => {
       if (q !== 1 && /`|\$\(/.test(t)) throw new Sim('명령 치환 $( )은 지원하지 않아요.');
@@ -211,6 +229,7 @@ class Runner {
     if (!text && word.parts.every((p) => p.q === 0)) return [];
     if (!chars.some((x) => !x.lit && '*?['.includes(x.c))) return [text];
     const hits = this.glob(chars);
+    if (!hits.length && this.zsh) throw new Usage(`zsh: no matches found: ${text}`);
     return hits.length ? hits : [text];
   }
 
@@ -230,6 +249,7 @@ class Runner {
         const text = seg.map((x) => x.c).join('');
         if (!dir.dir || !can(dir, who, wild ? 4 : 1)) return [];
         if (text === '.' || text === '..') return [{ ino: text === '.' ? ino : dir.up, path: join(text) }];
+        if (!wild) { const kid = fs.kid(dir, text); return kid ? [{ ino: kid, path: join(text) }] : []; }
         return fs.list(dir)
           .filter((k) => re.test(k.name) && (k.name[0] !== '.' || seg[0].c === '.'))
           .map((k) => ({ ino: k.ino, path: join(k.name) }));
@@ -252,14 +272,19 @@ class Ctx {
   get s() { return Shell.sess(this.w); }
   get host() { return Shell.host(this.w); }
   get fs() { return this.host.fs; }
+  get mac() { return this.r.mac; }
+  get umask() { return this.mac ? 0o022 : 0o002; } // 새로 만들 때 끄는 권한
   get tty() { return this.fd[1] === 'tty' && (!this.up || this.up.tty); }
   get cols() { return this.r.io.cols || 80; }
 
-  write(fd, s) {
+  /* ready는 스크립트 안에서 이미 맥의 문장으로 바꿔 올려 보낸 글인가 */
+  write(fd, s, ready) {
     if (!s) return;
     this.t[fd === 1 ? 'out' : 'err'] += s;
+    if (fd === 2 && this.mac && !ready) s = macErr(s, this);
+    if (!s) return;
     const to = this.fd[fd];
-    if (to === 'tty') this.up ? this.up.write(fd, s) : this.r.out.push({ fd, s });
+    if (to === 'tty') this.up ? this.up.write(fd, s, true) : this.r.out.push({ fd, s });
     else if (typeof to === 'number') this.fs.set(to, { text: this.fs.get(to).text + s, mtime: Date.now() });
   }
   out(s) { this.write(1, s); }
@@ -270,7 +295,7 @@ class Ctx {
 
   /* 터미널에서 y/n을 묻는다. 답이 아직 없으면 실행을 멈추고, 답을 받은 뒤 처음부터 다시 계산한다. */
   ask(q) {
-    this.r.out.push({ fd: 2, s: q });
+    this.r.out.push({ fd: 2, s: this.mac ? macErr(q, this) : q });
     const answer = (this.r.io.answers || [])[this.r.asked++];
     if (answer === undefined) throw new Need('ask');
     this.r.out.push({ fd: 'in', s: answer + '\n' });
@@ -304,7 +329,8 @@ class Ctx {
   path(ino) { return this.fs.path(ino); }
 
   create(w, props) {
-    return this.fs.add(w.dir, w.name, { own: this.who.name, grp: this.who.groups[0], mode: props.dir ? 0o775 : 0o664, ...props });
+    const grp = this.mac ? this.fs.get(w.dir).grp : this.who.groups[0]; // 맥은 들어 있는 폴더의 그룹을 따른다
+    return this.fs.add(w.dir, w.name, { own: this.who.name, grp, mode: (props.dir ? 0o777 : 0o666) & ~this.umask, ...props });
   }
 
   /* > >> < 2> 처리. 실제 bash처럼 명령보다 먼저 파일을 열고 비운다. */
@@ -314,6 +340,7 @@ class Ctx {
       const names = this.r.expand(target);
       const name = names[0];
       const bad = (why) => { this.fail(`${this.r.bash}: ${name}: ${why}`); return false; };
+      if (names.length !== 1 && this.mac) throw new Sim('맥의 zsh는 이럴 때 여러 파일에 한꺼번에 써요. 이 실습에서는 지원하지 않아요.');
       if (names.length !== 1) { this.fail(`${this.r.bash}: ${target.raw}: ambiguous redirect`); return false; }
       const w = this.walk(name, op === '<' ? 'read' : 'write');
       const n = w.ino && this.fs.get(w.ino);
@@ -339,28 +366,37 @@ class Ctx {
 
   exec(argv) {
     if (!argv.length) return 0;
-    const [name, ...args] = ALIAS[argv[0]] ? [...ALIAS[argv[0]].split(' '), ...argv.slice(1)] : argv;
+    const low = argv[0].toLowerCase();
+    const [name, ...args] = !this.mac && ALIAS[argv[0]] ? [...ALIAS[argv[0]].split(' '), ...argv.slice(1)]
+      : this.mac && CMDS[low] && !['cd', 'exit', 'history'].includes(low) ? [low, ...argv.slice(1)] : argv; // 맥에는 별명이 없고, 명령도 파일이라 대문자로 써도 찾는다
     this.t.name = name;
     if (name.includes('/')) return this.script(name, true);
     const cmd = Object.hasOwn(CMDS, name) && CMDS[name];
     if (!cmd) {
-      if (REAL_CMDS.includes(name)) throw new Sim(`${name} 명령은 실제 리눅스에 있지만 이 실습에서는 지원하지 않아요.`);
+      if (isReal(name, this.mac)) throw new Sim(`${name} 명령은 실제 ${this.mac ? '맥' : '리눅스'}에 있지만 이 실습에서는 지원하지 않아요.`);
       return this.fail(`${this.r.bash === 'bash' ? '' : this.r.bash + ': '}${name}: command not found`, 127);
     }
-    if (args[0] === '--help') { this.r.out.push({ fd: 'sim', s: helpText(name) }); return 0; }
+    if (args[0] === '--help') {
+      const none = this.mac && MAC_USAGE[name] && name !== 'grep'; // 맥의 기본 명령에는 대개 --help가 없다
+      if (none) this.fail(usage(this, "unrecognized option '--help'").message);
+      this.r.out.push({ fd: 'sim', s: helpText(name) });
+      return none ? 1 : 0;
+    }
+    let code;
     try {
-      return cmd.run(args, this) || 0;
+      code = cmd.run(args, this) || 0;
     } catch (e) {
       if (!(e instanceof Usage)) throw e;
       this.err(e.message + '\n');
-      return ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1;
+      code = ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1;
     }
+    return code === 2 && this.mac && !GNU_LIKE.includes(name) ? 1 : code; // 맥에서 실패를 2로 알리는 명령은 grep과 sort뿐이다
   }
 
   /* 셸 스크립트 실행: ./이름 은 실행 권한(x)이, bash 이름 은 읽기 권한(r)만 필요하다. */
   script(name, needX) {
     const w = this.walk(name, 'run');
-    const bad = (why, code) => this.fail(`${this.r.bash}: ${name}: ${why}`, code);
+    const bad = (why, code) => this.fail(`${needX ? this.r.bash : this.t.name}: ${name}: ${why}`, code);
     if (w.err) return bad(ERR[w.err], 127);
     const n = this.fs.get(w.ino);
     if (n.dir) return bad(ERR.EISDIR, 126);
