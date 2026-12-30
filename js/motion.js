@@ -534,10 +534,11 @@ function pickLines(total, keep, room) {
   return rows;
 }
 
-function flowSay(t, input, output) {
+function flowSay(t, input, output, last) {
   const n = (x) => x.toLocaleString();
   const drop = `${n(input)}줄\u00a0→\u00a0${n(output)}줄`;
   const word = t.word || '';
+  if (t.code && t.err && !t.out) return `${ticks(t.name)}의 결과 대신 오류가 나왔어요. ${t.errTo === 'pipe' ? '`2>&1`이 오류 글도 다음 명령으로 넘겨줘요.' : last ? '' : '오류 글은 파이프를 타지 않아서, 다음 명령에는 넘어간 글이 없어요.'}`;
   const { how, near } = t.acts.find((a) => a.k === 'lines') || {};
   if (t.bytes) return `${josa(t.name, '은', '는')} 줄 대신 바이트 수를 세어서 필요한 만큼만 골라요.`;
   switch (t.name) {
@@ -568,8 +569,8 @@ function flowScene(m, box, { pipe }) {
     const [path] = src.paths;
     cards.push({ kind: 'file', path: src.paths.length === 1 && path, name: !path ? '키보드 입력' : src.paths.length > 1 ? `파일 ${src.paths.length}개` : nameOf(path), art: path ? fileArt(nameOf(path), false, 18) : icon('screen', 15), lines: src.lines });
   }
-  pipe.forEach((t, i) => cards.push(i < pipe.length - 1 ? { kind: 'mid', name: '중간 결과', art: icon('motion', 15), lines: bare(t.out) }
-    : { kind: sink ? 'file to' : 'screen', path: sink && sink.path, name: sink ? nameOf(sink.path) : '화면', art: sink ? fileArt(nameOf(sink.path), false, 18) : icon('screen', 15), lines: bare(t.out) }));
+  pipe.forEach((t, i) => cards.push(i < pipe.length - 1 ? { kind: 'mid', name: '중간 결과', art: icon('motion', 15), lines: bare(t.piped) }
+    : { kind: sink ? 'file to' : 'screen', path: sink && sink.path, name: sink ? nameOf(sink.path) : '화면', art: sink ? fileArt(nameOf(sink.path), false, 18) : icon('screen', 15), lines: bare(t.put) }));
 
   const big = !sink && last.name === 'wc' && cards.at(-1).lines.length === 1; // 숫자 하나는 크게 보여준다
   let spare = Math.max(cards.length * 2, Math.floor((box.clientHeight - 16 - pipe.length * 46 - cards.length * 41) / 20) - (big ? 2 : 0));
@@ -628,7 +629,7 @@ function flowScene(m, box, { pipe }) {
     const to = cards[cards.indexOf(from) + 1];
     const isLast = i === pipe.length - 1;
     steps.push({
-      say: flowSay(t, from ? from.lines.length : 0, to.lines.length),
+      say: flowSay(t, from ? from.lines.length : 0, to.lines.length, isLast),
       run: async () => {
         await m.pop($('.badge', to.pipe));
         const keep = from && from.act && from.act.keep;
@@ -646,6 +647,7 @@ function flowScene(m, box, { pipe }) {
     steps.push({
       say: paged ? '한 화면만 띄워 두고 기다려요. Space를 누르면 다음 화면, `q`를 누르면 끝나요.'
         : watch && pipe.length === 1 ? `지금까지 쌓인 마지막 ${to.lines.length}줄이 먼저 나와요.`
+        : sink?.hole ? '`/dev/null`은 받은 글을 모두 버리는 특별한 파일이에요. 그래서 화면에도 파일에도 남지 않아요.'
         : !sink ? (pipe.length > 1 ? '화면에는 마지막 결과만 나와요.' : t.out ? '화면에 나왔어요. 읽기만 했으니 파일은 그대로예요.' : '나올 내용이 없어서 화면도 비어 있어요.')
         : sink.how === '>>' ? `\`>>\`는 ${f}의 원래 내용을 두고 맨 끝에 이어 붙여요.`
         : old.length ? `\`>\`는 ${josa(to.name, '을', '를')} 먼저 비우고 새로 써요. 원래 있던 ${old.length}줄은 사라졌어요.` : `\`>\`가 결과를 화면 대신 ${f}에 담아요.`,

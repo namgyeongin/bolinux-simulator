@@ -248,6 +248,33 @@ table('권한', files6, [
 const own = run(world(files6), 'sudo chown minsu:team r.txt').world.hosts.ubuntu.fs.at('/home/user/r.txt');
 check('sudo chown', `${own.own}:${own.grp}`, 'minsu:team');
 
+/* 오류 글과 파이프: 2>&1을 적은 자리에 따라 오류가 가는 곳이 달라진다 */
+const MISS = "ls: cannot access 'nope': No such file or directory\n";
+const files7 = { dev: { null: F('', { mode: 0o666, hole: true }) }, home: { user: { 'memo.txt': 'hi\n', 'miss.sh': F('ls nope 2>&1\n', { mode: 0o755 }), 'miss2.sh': F('ls nope\n', { mode: 0o755 }) } } };
+table('오류와 파이프', files7, [
+  ['ls nope | wc -l', MISS + '0\n'],
+  ['ls nope 2>&1 | wc -l', '1\n'],
+  ['cat nope 2>&1 | wc -l', '1\n'],
+  ['ls memo.txt nope 2>&1 | wc -l', '2\n'],
+  ['ls nope 2>&1 | grep "No such"', MISS],
+  ['ls nope 2> err.txt | wc -l', '0\n'],
+  [['ls nope 2> err.txt | wc -l', 'cat err.txt'], MISS],
+  ['ls nope 2>&1 > out.txt | wc -l', '1\n'],
+  ['ls nope > out.txt 2>&1 | wc -l', '0\n'],
+  [['ls nope > out.txt 2>&1 | wc -l', 'cat out.txt'], MISS],
+  [['ls memo.txt nope &> all.txt', 'cat all.txt'], MISS + 'memo.txt\n'],
+  ['./miss.sh | wc -l', '1\n'],
+  ['./miss2.sh | wc -l', MISS + '0\n'],
+  ['./miss2.sh 2>&1 | wc -l', '1\n'],
+  ['ls nope 2>/dev/null', ''],
+  [['echo hi > /dev/null', 'cat /dev/null'], ''],
+  ['cat memo.txt nope 2>/dev/null | wc -l', '1\n'],
+]);
+/* 모션그래픽이 카드에 그리는 글: 중간 결과(piped)와 마지막 결과(put) */
+const flow = (line) => run(world(files7), line).pipes.at(-1).map((t) => t.piped || t.put);
+check('중간 결과에 오류 글도 들어 있다', flow('ls nope 2>&1 | wc -l').join('|'), MISS + '|1\n');
+check('파일로 보낸 글은 파이프로 가지 않는다', run(world(files7), 'echo a > b | wc -l').pipes[0].map((t) => `${t.put}/${t.piped}`).join('|'), 'a\n/|0\n/');
+
 /* 원래 상태는 바뀌지 않는다: 되돌리기의 바탕 */
 const before = world(files2);
 run(before, ['rm -r d1', 'mv a.txt d2']);

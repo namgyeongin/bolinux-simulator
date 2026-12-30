@@ -171,10 +171,11 @@ class Runner {
 
   pipe(cmds) {
     let stdin = null; // null이면 키보드(터미널)
+    // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳
     const traces = Object.assign([], { a: this.snap() });
     if (!this.depth) this.pipes.push(traces);
     for (const [i, cmd] of cmds.entries()) {
-      const t = { name: '', argv: [], words: cmd.words, redirs: cmd.redirs, walks: [], acts: [], in: stdin, out: '', err: '', code: 0, next: cmds.slice(i + 1) };
+      const t = { name: '', argv: [], words: cmd.words, redirs: cmd.redirs, walks: [], acts: [], in: stdin, out: '', err: '', put: '', piped: '', code: 0, next: cmds.slice(i + 1) };
       traces.push(t);
       const c = new Ctx(this, t, i < cmds.length - 1 ? 'pipe' : 'tty');
       try {
@@ -193,7 +194,7 @@ class Runner {
           break;
         } else throw e;
       }
-      stdin = c.fd[1] === 'pipe' ? t.out : '';
+      stdin = t.piped;
       this.code = t.code;
     }
     traces.b = this.snap();
@@ -264,7 +265,7 @@ class Ctx {
   constructor(runner, t, sink) {
     this.r = runner;
     this.t = t;
-    this.fd = { 1: sink, 2: 'tty' };
+    this.fd = { 1: sink, 2: 'err' }; // 통로마다 지금 향하는 곳: 'tty' 바깥의 표준 출력, 'err' 바깥의 표준 오류, 'pipe' 다음 명령, 숫자 파일
     this.who = Shell.who(runner.w);
     this.up = runner.script; // 스크립트 안에서 실행 중이면 바깥 명령의 Ctx. 출력은 바깥 명령을 거쳐 나간다.
   }
@@ -277,15 +278,19 @@ class Ctx {
   get tty() { return this.fd[1] === 'tty' && (!this.up || this.up.tty); }
   get cols() { return this.r.io.cols || 80; }
 
-  /* ready는 스크립트 안에서 이미 맥의 문장으로 바꿔 올려 보낸 글인가 */
-  write(fd, s, ready) {
+  /* fd는 글의 종류(1 출력, 2 오류), way는 그 글이 타고 온 통로다. 스크립트 안에서 2>&1을 쓰면 둘이 달라진다.
+   * ready는 스크립트 안에서 이미 맥의 문장으로 바꿔 올려 보낸 글인가 */
+  write(fd, s, ready, way = fd) {
     if (!s) return;
     this.t[fd === 1 ? 'out' : 'err'] += s;
     if (fd === 2 && this.mac && !ready) s = macErr(s, this);
     if (!s) return;
-    const to = this.fd[fd];
-    if (to === 'tty') this.up ? this.up.write(fd, s, true) : this.r.out.push({ fd, s });
+    const to = this.fd[way];
+    if (to === this.fd[1]) this.t.put += s;
+    if (fd === 2) this.t.errTo = typeof to === 'number' ? this.path(to) : to;
+    if (to === 'pipe') this.t.piped += s;
     else if (typeof to === 'number') this.fs.set(to, { text: this.fs.get(to).text + s, mtime: Date.now() });
+    else this.up ? this.up.write(fd, s, true, to === 'tty' ? 1 : 2) : this.r.out.push({ fd, s });
   }
   out(s) { this.write(1, s); }
   err(s) { this.write(2, s); }
@@ -356,7 +361,7 @@ class Ctx {
       if (n ? !this.may(n, 2) : !this.mayEdit(this.fs.get(w.dir))) return bad(ERR.EACCES);
       const ino = n ? n.ino : this.create(w, { text: '' });
       const how = op.endsWith('>>') ? '>>' : '>';
-      const sink = { path: this.path(ino), how, old: n ? n.text : null };
+      const sink = { path: this.path(ino), how, old: n ? n.text : null, hole: n?.hole };
       if (n && how === '>') this.fs.set(ino, { text: '', size: undefined, mtime: Date.now() });
       if (op[0] !== '2') { this.fd[1] = ino; this.t.sink = sink; }
       if (op[0] !== '>') { this.fd[2] = ino; this.t.errSink = sink; }

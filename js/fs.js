@@ -47,7 +47,7 @@ const can = (n, who, bit) => {
 const rwx = (bits) => (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + (bits & 1 ? 'x' : '-');
 const canList = (bits) => [[4, '읽기'], [2, '쓰기'], [1, '실행']].filter(([v]) => bits & v).map(([, t]) => t).join('\u2060·\u2060') || '없음'; // \u2060은 '읽기·쓰기'가 줄 끝에서 갈라지지 않게 붙여 둔다
 const modeText = (n) => {
-  const s = (n.dir ? 'd' : '-') + rwx(n.mode >> 6) + rwx(n.mode >> 3) + rwx(n.mode);
+  const s = (n.dir ? 'd' : n.hole ? 'c' : '-') + rwx(n.mode >> 6) + rwx(n.mode >> 3) + rwx(n.mode);
   return n.mode & 0o1000 ? s.slice(0, -1) + (n.mode & 1 ? 't' : 'T') : s;
 };
 
@@ -83,6 +83,7 @@ class Fs {
       } else {
         node.text = spec.$text ?? spec;
         if (meta.size) node.size = meta.size; // 내용 없이 크기만 큰 파일(디스크 실습용)
+        if (meta.hole) node.hole = true; // 받은 글을 모두 버리는 /dev/null
       }
       return ino;
     };
@@ -92,7 +93,7 @@ class Fs {
 
   clone() { return new Fs(new Map(this.nodes), this.next, this.mac); }
   get(ino) { return this.nodes.get(ino); }
-  set(ino, patch) { this.nodes.set(ino, { ...this.get(ino), ...patch }); }
+  set(ino, patch) { if (!(this.get(ino)?.hole && 'text' in patch)) this.nodes.set(ino, { ...this.get(ino), ...patch }); }
 
   path(ino) {
     let p = '';

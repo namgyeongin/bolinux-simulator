@@ -168,13 +168,13 @@ class Lab {
     const { pipes } = res;
     if (!pipes.length) return;
     const traces = pipes.flat();
-    const acts = traces.flatMap((t) => [...t.acts, ...(t.sink ? [{ k: 'sink', path: t.sink.path, how: t.sink.how }] : [])]);
+    const acts = traces.flatMap((t) => [...t.acts, ...(t.sink && !t.sink.hole ? [{ k: 'sink', path: t.sink.path, how: t.sink.how }] : [])]);
     this.shot = { a: pipes[0].a, b: pipes.at(-1).b, acts, name: traces.at(-1).name };
     const kind = pipes.map(sceneKind).filter(Boolean).at(-1);
     // 탐색기는 대응되는 동작에만 보여준다: 폴더와 파일 다루기, 파일 하나 읽기, 결과를 파일로 저장하기.
     // 파이프나 권한처럼 Windows와 비교하면 오해하기 쉬운 동작에서는 접고, 오타처럼 무관한 입력에서는 그대로 둔다.
     const t = traces.at(-1);
-    if (!['word', 'who', undefined].includes(kind) && !(t.name === 'echo' && !t.sink)) this.fit = kind === 'tree' || (kind === 'flow' && pipes.at(-1).length === 1 && (!!t.sink || ['cat', 'head', 'tail', 'less'].includes(t.name)));
+    if (!['word', 'who', undefined].includes(kind) && !(t.name === 'echo' && !t.sink)) this.fit = kind === 'tree' || (kind === 'flow' && pipes.at(-1).length === 1 && !t.sink?.hole && (!!t.sink || ['cat', 'head', 'tail', 'less'].includes(t.name)));
     if (!Shell.fs(this.world).mac && this.course.env === 'mac') this.fit = false; // Finder로는 ssh로 접속한 서버 안을 볼 수 없다
     this.layout();
     const scenes = scenesOf(res, {
