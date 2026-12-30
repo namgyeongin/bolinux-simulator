@@ -15,6 +15,17 @@ const noOf = ({ no }, s) => (/^\d/.test(no) ? `${Number(no)}-${s + 1}` : no);
 const snapOf = (w) => ({ fs: Shell.fs(w), cwd: Shell.cwd(w), host: Shell.sess(w).host, user: Shell.sess(w).user });
 const pathOf = (w) => w.tabs[w.tab].stack.map((s) => s.host); // 거쳐 온 서버들
 
+/* 단원 목록: 홈과 실습 화면의 메뉴가 함께 쓴다. 누르면 아직 마치지 않은 첫 단계로 간다. now는 지금 보고 있는 단원 */
+const keysOf = (id, u) => COURSES[id].units[u].steps.map((_, s) => `${id}/${u + 1}/${s + 1}`);
+const doneIn = (keys) => keys.filter((k) => store.done[k]).length;
+const badgeOf = ({ no }) => (/^\d/.test(no) ? no : '★');
+const unitList = (id, now) => `<ol class="units">${COURSES[id].units.map((x, u) => {
+  const keys = keysOf(id, u);
+  const n = doneIn(keys);
+  const all = n === keys.length;
+  return `<li><a href="${linkOf(id, u, all ? 0 : keys.findIndex((k) => !store.done[k]))}" class="${all ? 'done' : ''}" ${u === now ? 'aria-current="page" autofocus' : ''}><i>${all ? icon('check', 14) : badgeOf(x)}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small style="--p:${(n / keys.length) * 100}%">${n}/${keys.length}</small></a></li>`;
+}).join('')}</ol>`;
+
 /* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)는 현재 폴더 이름만 보여준다. */
 function promptOf(w) {
   const { user, host } = Shell.sess(w);
@@ -50,7 +61,8 @@ class Lab {
     this.el = el(`<div class="lab ${course.env}">
       <header class="bar">
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
-        <label class="where"><span>${course.name}</span><select aria-label="단원 고르기">${course.units.map((x, i) => `<option value="${i}" ${i === u ? 'selected' : ''}>${/^\d/.test(x.no) ? x.no + ' ' : ''}${x.name}</option>`).join('')}<option value="-1" ${u < 0 ? 'selected' : ''}>자유 실습</option></select>${icon('down', 14)}</label>
+        <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
+        <div class="menu" id="menu" popover></div>
         <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
         <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(course.env === 'ubuntu' ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
@@ -72,7 +84,28 @@ class Lab {
       done: (mouse) => { save(); if (mouse) this.term.focus(); },
     });
     this.el.addEventListener('click', (e) => this.onClick(e));
-    $('select', this.el).addEventListener('change', (e) => { location.hash = e.target.value < 0 ? `#/${id}/free` : linkOf(id, Number(e.target.value), 0); });
+    this.menu();
+  }
+
+  /* 단원 메뉴. 바깥을 누르거나 Esc를 치면 닫히는 일은 브라우저(popover)가 맡는다. */
+  menu() {
+    const { id, u, course } = this;
+    const box = $('.menu', this.el);
+    box.addEventListener('beforetoggle', (e) => {
+      if (e.newState !== 'open') return;
+      const keys = course.units.flatMap((_, i) => keysOf(id, i));
+      const r = $('.where', this.el).getBoundingClientRect();
+      box.style.cssText = `--x:${r.left}px;--y:${r.bottom + 7}px`;
+      box.innerHTML = `<p><b>${course.name}</b><span>${keys.length}단계 중 ${doneIn(keys)}단계 완료</span></p>${unitList(id, u)}<footer><a href="#/${id}/free" ${u < 0 ? 'aria-current="page" autofocus' : ''}>${icon('screen', 15)}자유 실습</a><a href="#/">${icon('home', 15)}다른 과정 고르기</a></footer>`;
+    });
+    box.addEventListener('click', (e) => { if (e.target.closest('a')) box.hidePopover(); });
+    box.addEventListener('keydown', (e) => {
+      const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const links = $$('a', box);
+      links.at((links.indexOf(document.activeElement) + by) % links.length).focus();
+    });
   }
 
   /* 시작 상태를 새로 만든다. 단계에 들어올 때와 '처음 상태로'를 누를 때 부른다. */
@@ -381,15 +414,8 @@ function preview(id, lines, view = {}) {
 
 class Home {
   constructor() {
-    const total = (id) => COURSES[id].units.flatMap((x, u) => x.steps.map((_, s) => `${id}/${u + 1}/${s + 1}`));
-    const count = (keys) => keys.filter((k) => store.done[k]).length;
-    const units = (id) => `<ol class="units">${COURSES[id].units.map((x, u) => {
-      const keys = x.steps.map((_, s) => `${id}/${u + 1}/${s + 1}`);
-      const n = count(keys);
-      const next = Math.max(0, keys.findIndex((k) => !store.done[k]));
-      return `<li><a href="${linkOf(id, u, next)}" class="${n === keys.length ? 'done' : ''}"><i>${n === keys.length ? icon('check', 14) : /^\d/.test(x.no) ? x.no : '★'}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small>${n}/${keys.length}</small></a></li>`;
-    }).join('')}</ol>`;
-    const card = (id, cls, title, text, tags) => `<article class="course ${cls}" data-id="${id}"><div class="c-shot"></div><div class="c-text"><h2>${title}</h2><p>${text}</p><ul class="tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>${units(id)}<a class="free" href="#/${id}/free">${icon('screen', 15)}자유 실습</a></div></article>`;
+    const total = (id) => COURSES[id].units.flatMap((_, u) => keysOf(id, u));
+    const card = (id, cls, title, text, tags) => `<article class="course ${cls}" data-id="${id}"><div class="c-shot"></div><div class="c-text"><h2>${title}</h2><p>${text}</p><ul class="tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>${unitList(id)}<a class="free" href="#/${id}/free">${icon('screen', 15)}자유 실습</a></div></article>`;
     const going = store.last && store.last !== '#/';
 
     this.el = el(`<div class="front">
@@ -409,7 +435,7 @@ class Home {
           ${card('dev', '', '개발자용 실습', '개발 서버에 VS Code로 접속해 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.', ['VS Code', '개발 서버 dev01', `${total('dev').length}단계`])}
           ${card('ops', '', '운영자용 실습', '실제 고객이 쓰는 서버에 MobaXterm으로 접속해요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.', ['MobaXterm', '운영·개발·테스트 서버', `${total('ops').length}단계`])}
         </div>
-        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 이 브라우저에만 저장돼요. ${count(['basic', 'dev', 'ops'].flatMap(total)) ? '<button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
+        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 이 브라우저에만 저장돼요. ${doneIn(['basic', 'dev', 'ops'].flatMap(total)) ? '<button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
     </div>`);
     this.motion = new Motion({ end: () => this.next() });
