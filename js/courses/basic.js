@@ -7,8 +7,10 @@
  * 단계는 세 종류이고, 글 안의 `코드`와 **강조**는 화면에서 꾸며진다.
  *   개념      { title, body, demo 시연할 명령, parts [글자, 뜻] }
  *   따라 하기 { title, why, what, read, use, cmd 입력할 명령, ok? }
- *   미션      { title, story, tree?, target? 목표 위치, goals, rules?, hints, answer 풀이, after 복기, react?, solo? 독립 실습 }
- * goals와 rules는 [{ t 화면에 보일 문장, ok(x) 이뤘는가, now(x) 지금은 어떤가 }]이고, x는 lesson.js의 look()이 만든다. */
+ *   미션      { title, story, tree?, target? 목표 위치, goals 할 일, rules? 지켜야 할 조건, hints, answer 풀이, after 복기, react?, solo? 독립 실습 }
+ * goals와 rules는 [{ t '~하기'로 끝나는 문장, ok(x) 이뤘는가, now(x) 지금은 어떤가 }]이고, x는 lesson.js의 look()이 만든다.
+ *   goals  시작할 때 아직 안 된 일만 적는다. now는 지금 상태를 쉬운 말로 알려 준다.
+ *   rules  처음부터 되어 있어서 지키기만 하면 되는 것과 푸는 방법. now는 어겼을 때만 글을 돌려준다. */
 
 const APP_LOG = `09:00:01 INFO server started
 09:00:14 INFO login ok: minsu
@@ -30,7 +32,9 @@ const lastLines = (text, n) => text.trimEnd().split('\n').slice(-n).join('\n') +
 
 const MANUAL = ['사내 서버 이용 안내', '', ...Array.from({ length: 78 }, (_, i) => (i % 13 === 0 ? `\n${i / 13 + 1}장. ${['접속하기', '폴더 규칙', '파일 이름', '백업', '권한', '문의'][i / 13]}` : `  ${Math.floor(i / 13) + 1}.${i % 13} 안내 문장입니다. 한 화면에 다 들어오지 않는 긴 문서예요.`)), '', '끝까지 읽어 주셔서 고맙습니다.'].join('\n') + '\n';
 
-const readBy = (x, path, name, groups, bit) => can(x.node(path), { name, groups }, bit);
+const TEAM_PLAN = '/srv/team/plan.txt';
+const planFor = (x, name, groups, bit) => !!x.node(TEAM_PLAN) && can(x.node(TEAM_PLAN), { name, groups }, bit);
+const jpgs = (x, dir) => x.names(`/home/user/${dir}`).filter((n) => n.endsWith('.jpg')).length;
 
 COURSES.basic = {
   name: '기초 실습', env: 'ubuntu', user: 'user',
@@ -75,8 +79,8 @@ COURSES.basic = {
           title: '화면을 지워도 파일은 그대로일까요?',
           story: '터미널이 글자로 가득 차서 정리하려고 해요. 화면을 깨끗이 지운 다음, 내 파일이 그대로 있는지 목록을 출력해서 확인하세요.',
           goals: [
-            { t: '화면 지우기', ok: (x) => x.ran('clear') },
-            { t: '지운 뒤에 현재 폴더의 목록 출력하기', ok: (x) => x.cmds.findLastIndex((t) => t.acts.some((a) => a.k === 'list' && a.path === '/home/user')) > x.cmds.findIndex((t) => t.name === 'clear') && x.ran('clear') },
+            { t: '터미널 화면 깨끗이 지우기', ok: (x) => x.ran('clear') },
+            { t: '지운 다음, 현재 폴더의 목록 출력하기', ok: (x) => x.cmds.findLastIndex((t) => t.acts.some((a) => a.k === 'list' && a.path === '/home/user')) > x.cmds.findIndex((t) => t.name === 'clear') && x.ran('clear') },
           ],
           hints: ['화면을 지우는 명령은 ‘깨끗하게 하다’라는 뜻의 영어 단어예요.', '`clear`로 화면을 지우고, 목록을 보는 `ls`를 입력하세요.'],
           answer: ['clear', 'ls'],
@@ -85,7 +89,7 @@ COURSES.basic = {
         {
           title: '사진 폴더의 목록 출력하기', solo: true,
           story: '`photos` 폴더에 어떤 사진이 있는지 이름을 출력하세요. 현재 위치는 옮기지 않아도 돼요.',
-          goals: [{ t: '`photos` 폴더의 목록이 화면에 나왔다', ok: (x) => x.outs.some((o) => o.includes('sea.jpg') && o.includes('mountain.jpg')), now: () => '아직 사진 이름이 출력되지 않았어요' }],
+          goals: [{ t: '`photos` 폴더의 목록 출력하기', ok: (x) => x.outs.some((o) => o.includes('sea.jpg') && o.includes('mountain.jpg')), now: () => '사진 이름이 아직 화면에 나오지 않았어요' }],
           hints: ['`ls /`에서 `/` 자리에 다른 폴더 이름을 적어 보세요.'],
           answer: ['ls photos'],
           after: '입력한 줄과 출력된 줄을 구분할 수 있다면 터미널을 읽을 준비가 끝났어요.',
@@ -141,14 +145,12 @@ COURSES.basic = {
           home: { data: {} }, fs: { data: {} },
           story: '`data`라는 폴더가 두 곳에 있어요. **절대경로를 사용해** 최상위 폴더 바로 아래의 `/data`로 이동하세요.',
           tree: '/\n├── data          ← 목표\n└── home\n    └── user      ← 출발\n        └── data',
-          goals: [{ t: '현재 위치가 `/data`', ok: (x) => x.cwd === '/data', now: (x) => `지금은 ${x.cwd}` }],
-          rules: [{ t: '절대경로로 이동하기', ok: (x) => x.cmds.some((t) => t.name === 'cd' && t.walks[0]?.abs && t.walks[0].end === '/data'), now: (x) => (x.cwd === '/data' ? '상대경로로 도착했어요' : '') }],
+          goals: [{ t: '`/data`로 이동하기', ok: (x) => x.cwd === '/data', now: hereNow }],
+          rules: [{ t: '절대경로(`/`로 시작하는 경로)로 이동하기', ok: (x) => x.cmds.some((t) => t.name === 'cd' && t.walks[0]?.abs && t.walks[0].end === '/data'), now: (x) => (x.cwd === '/data' ? '도착은 했지만 상대경로로 갔어요. `/`로 시작하는 경로로 한 번 더 이동해 보세요.' : '') }],
           hints: ['절대경로는 맨 위 폴더를 뜻하는 글자로 시작해요.', '맨 위 폴더는 `/`예요. 그 뒤에 폴더 이름을 이어서 적어 보세요.', '`cd /data`를 입력하세요.'],
           answer: ['cd /data'],
           react: (x, r) => {
-            const go = r.pipes.at(-1)?.find((t) => t.name === 'cd' && !t.code);
             if (x.cwd === '/home/user/data') return '목표인 `/data`를 찾으려면 경로를 어디서 시작해야 할까요?';
-            if (go && x.cwd === '/data' && !go.walks[0]?.abs) return '목표 위치에는 도착했어요. 이번 문제는 절대경로로 풀어야 해요. **처음 상태로** 돌아가서 `/`로 시작하는 경로를 써 보세요.';
             if (r.pipes.at(-1)?.some((t) => t.name === 'ls' && t.acts.some((a) => a.path === '/data'))) return '`ls`는 들여다보기만 해요. 그곳으로 가려면 이동하는 명령을 써야 해요.';
             return null;
           },
@@ -159,8 +161,8 @@ COURSES.basic = {
           cwd: '/home/user/docs/2026',
           story: '지금은 `docs` 안의 `2026` 폴더에 있어요. **상대경로만 사용해** `photos` 폴더로 이동하세요. 몇 번에 나누어 가도 괜찮아요.',
           tree: '/home/user\n├── docs\n│   └── 2026      ← 출발\n└── photos        ← 목표',
-          goals: [{ t: '현재 위치가 `/home/user/photos`', ok: (x) => x.cwd === '/home/user/photos', now: (x) => `지금은 ${x.cwd}` }],
-          rules: [{ t: '상대경로만 사용하기', ok: (x) => { const go = x.cmds.filter((t) => t.name === 'cd' && !t.code); return go.length > 0 && go.every((t) => t.argv[1] && !t.walks[0]?.abs); }, now: () => '`/`나 `~`로 시작하는 경로를 썼어요' }],
+          goals: [{ t: '`photos` 폴더로 이동하기', ok: (x) => x.cwd === '/home/user/photos', now: hereNow }],
+          rules: [{ t: '상대경로(`/`나 `~`로 시작하지 않는 경로)만 쓰기', ok: (x) => { const go = x.cmds.filter((t) => t.name === 'cd' && !t.code); return go.length > 0 && go.every((t) => t.argv[1] && !t.walks[0]?.abs); }, now: (x) => (x.cmds.some((t) => t.name === 'cd' && !t.code) ? `상대경로가 아닌 방법으로 이동했어요. ${RESET}` : '') }],
           hints: ['`photos`로 가려면 먼저 몇 단계 위로 올라가야 할까요?', '`..`은 한 단계 위예요. `../..`처럼 이어 쓰면 두 단계를 올라가요.', '`cd ../../photos`를 입력하세요.'],
           answer: ['cd ../../photos'],
           after: '두 단계 올라가서 `photos`로 내려왔어요. `cd ..`를 두 번 하고 `cd photos`를 해도 같은 곳에 도착해요.',
@@ -170,7 +172,7 @@ COURSES.basic = {
           fs: { srv: { archive: { 2025: { spring: {}, autumn: { 'photo.zip': 'zip' } }, 2026: { spring: { 'draft.txt': '초안\n' }, autumn: { 'final-report.txt': '최종 보고서\n' } } }, shared: { 'notice.txt': '공지\n' } } },
           home: {},
           story: '`/srv` 아래 어딘가에 `final-report.txt`가 있어요. `ls`로 살펴보면서 그 파일이 들어 있는 폴더를 찾아 이동하세요.',
-          goals: [{ t: '`final-report.txt`가 들어 있는 폴더로 이동하기', ok: (x) => x.cwd === '/srv/archive/2026/autumn', now: (x) => `지금은 ${x.cwd}이고, 여기에는 그 파일이 없어요` }],
+          goals: [{ t: '`final-report.txt`가 들어 있는 폴더로 이동하기', ok: (x) => x.cwd === '/srv/archive/2026/autumn', now: (x) => `${hereNow(x)}. 여기에는 그 파일이 없어요` }],
           hints: ['`ls /srv`로 시작해서 한 단계씩 들어가 보세요.', '폴더 이름에 연도와 계절이 있어요. 2026년부터 살펴보세요.'],
           answer: ['ls /srv/archive/2026', 'cd /srv/archive/2026/autumn', 'ls'],
           after: '`ls`로 살펴보고 `cd`로 이동하는 것이 낯선 서버에서 길을 찾는 기본 방법이에요.',
@@ -233,10 +235,10 @@ COURSES.basic = {
           story: '`downloads` 폴더에 사진과 메모가 섞여 있어요. 홈 폴더에 `photos` 폴더를 만들고 **사진 두 장만** 그리로 옮기세요.',
           tree: '/home/user        ← 현재 위치\n└── downloads\n    ├── beach.jpg\n    ├── cat.jpg\n    └── todo.txt',
           goals: [
-            { t: '`photos` 폴더에 사진 두 장이 있다', ok: (x) => x.has('/home/user/photos/beach.jpg') && x.has('/home/user/photos/cat.jpg'), now: (x) => (x.has('/home/user/photos') ? `photos 안: ${x.names('/home/user/photos').join(', ') || '비어 있음'}` : 'photos 폴더가 아직 없어요') },
-            { t: '`downloads`에는 사진이 남아 있지 않다', ok: (x) => !x.names('/home/user/downloads').some((n) => /jpg$/.test(n)), now: (x) => `downloads 안: ${x.names('/home/user/downloads').join(', ')}` },
-            { t: '`todo.txt`는 원래 자리에 그대로 있다', ok: (x) => x.has('/home/user/downloads/todo.txt'), now: () => 'todo.txt가 원래 자리에 없어요' },
+            { t: '홈 폴더에 `photos` 폴더 만들기', ok: (x) => x.node('/home/user/photos')?.dir, now: () => '`photos` 폴더가 아직 없어요' },
+            { t: '사진 `beach.jpg`와 `cat.jpg`를 `photos`로 옮기기', ok: (x) => x.has('/home/user/photos/beach.jpg') && x.has('/home/user/photos/cat.jpg') && !jpgs(x, 'downloads'), now: (x) => `사진이 \`photos\`에 ${jpgs(x, 'photos')}장, \`downloads\`에 ${jpgs(x, 'downloads')}장 있어요` },
           ],
+          rules: [{ t: '`todo.txt`는 `downloads`에 그대로 두기', ok: (x) => x.has('/home/user/downloads/todo.txt'), now: () => `\`todo.txt\`가 원래 자리에 없어요. ${UNDO}` }],
           hints: ['폴더를 먼저 만들고, 그다음에 파일을 옮기세요.', '`mv`는 원본을 여러 개 적을 수 있어요. 마지막에 적은 것이 도착할 폴더예요.', '`mkdir photos` 다음에 `mv downloads/beach.jpg downloads/cat.jpg photos/`를 입력하세요.'],
           answer: ['mkdir photos', 'mv downloads/*.jpg photos/', 'ls photos'],
           after: '`*.jpg`처럼 쓰면 `.jpg`로 끝나는 파일을 한꺼번에 고를 수 있어요. 옮기기 전에 `ls downloads/*.jpg`로 무엇이 선택되는지 먼저 확인하면 안전해요.',
@@ -245,10 +247,10 @@ COURSES.basic = {
           title: '이름에 띄어쓰기가 있는 파일',
           home: { 'old report.txt': '2025년 보고서\n', 'memo.txt': '메모\n' },
           story: '`old report.txt`의 이름을 `report-2025.txt`로 바꾸세요. 이름 가운데에 띄어쓰기가 있다는 점에 주의하세요.',
-          goals: [
-            { t: '`report-2025.txt`가 있고 내용이 그대로다', ok: (x) => x.text('/home/user/report-2025.txt') === '2025년 보고서\n', now: (x) => `현재 폴더: ${x.names('/home/user').filter((n) => n[0] !== '.').join(', ')}` },
-            { t: '`old report.txt`는 없다', ok: (x) => !x.has('/home/user/old report.txt'), now: () => '예전 이름의 파일이 아직 있어요' },
-          ],
+          goals: [{
+            t: '`old report.txt`의 이름을 `report-2025.txt`로 바꾸기', ok: (x) => x.text('/home/user/report-2025.txt') === '2025년 보고서\n' && !x.has('/home/user/old report.txt'),
+            now: (x) => (!x.has('/home/user/old report.txt') ? '`old report.txt`는 없어졌지만 `report-2025.txt`가 생기지 않았어요' : x.has('/home/user/report-2025.txt') ? '새 파일이 생겼지만 `old report.txt`도 남아 있어요' : '이름이 아직 `old report.txt`예요'),
+          }],
           hints: ['셸은 띄어쓰기를 기준으로 단어를 나눠요. `old`와 `report.txt`가 서로 다른 파일로 읽혀요.', '이름 전체를 따옴표로 감싸면 하나로 읽어요.', '`mv "old report.txt" report-2025.txt`를 입력하세요.'],
           answer: ['mv "old report.txt" report-2025.txt', 'ls'],
           after: '`old\\ report.txt`처럼 띄어쓰기 앞에 `\\`를 붙여도 돼요. Tab 키로 이름을 자동완성하면 셸이 알아서 붙여 줘요.',
@@ -258,10 +260,10 @@ COURSES.basic = {
           home: { project: { 'plan.txt': '계획\n', src: { 'main.txt': '본문\n' }, tmp: { 'cache1.txt': '임시\n', 'cache2.txt': '임시\n' } } },
           story: '정리하기 전에 `project` 폴더를 통째로 `project-backup`으로 복사해 두세요. 그런 다음 원래 `project` 안의 `tmp` 폴더만 지우세요.',
           goals: [
-            { t: '`project-backup`에 모든 파일이 있다', ok: (x) => ['plan.txt', 'src/main.txt', 'tmp/cache1.txt', 'tmp/cache2.txt'].every((p) => x.has('/home/user/project-backup/' + p)), now: (x) => (x.has('/home/user/project-backup') ? `백업 안: ${x.names('/home/user/project-backup').join(', ') || '비어 있음'}` : '백업 폴더가 아직 없어요') },
-            { t: '`project` 안의 `tmp`는 지워졌다', ok: (x) => !x.has('/home/user/project/tmp'), now: () => 'project/tmp가 아직 있어요' },
-            { t: '`project`의 나머지 파일은 그대로다', ok: (x) => x.has('/home/user/project/plan.txt') && x.has('/home/user/project/src/main.txt'), now: () => '남아 있어야 할 파일이 없어졌어요' },
+            { t: '`project`를 통째로 `project-backup`에 복사하기', ok: (x) => ['plan.txt', 'src/main.txt', 'tmp/cache1.txt', 'tmp/cache2.txt'].every((p) => x.has('/home/user/project-backup/' + p)), now: (x) => (!x.has('/home/user/project-backup') ? '`project-backup` 폴더가 아직 없어요' : x.has('/home/user/project-backup/tmp') ? '`project-backup`에 빠진 파일이 있어요' : '`project-backup`에 `tmp`가 빠졌어요. 지우기 전에 복사해야 해요') },
+            { t: '원래 `project`에서 `tmp` 폴더만 지우기', ok: (x) => !x.has('/home/user/project/tmp'), now: () => '`project` 안에 `tmp`가 아직 있어요' },
           ],
+          rules: [{ t: '`project`의 다른 파일은 그대로 두기', ok: (x) => x.has('/home/user/project/plan.txt') && x.has('/home/user/project/src/main.txt'), now: () => `남아 있어야 할 파일이 없어졌어요. ${UNDO}` }],
           hints: ['폴더를 복사하거나 지울 때는 ‘속까지 모두’를 뜻하는 옵션이 필요해요.', '`cp`와 `rm` 모두 `-r`을 붙이면 폴더를 다룰 수 있어요.'],
           answer: ['cp -r project project-backup', 'ls project-backup', 'rm -r project/tmp', 'ls project'],
           after: '지우기 전에 복사본부터 만드는 순서가 핵심이에요. 순서가 바뀌면 백업에도 `tmp`가 남지 않아요.',
@@ -306,7 +308,7 @@ COURSES.basic = {
           title: '방금 무슨 일이 있었을까요?',
           home: { 'server.log': makeLog(500, { 498: 'WARN  memory usage 92%', 499: 'ERROR out of memory', 500: 'INFO  server stopped' }) },
           story: '서버가 방금 멈췄어요. `server.log`는 500줄이에요. 전부 볼 필요 없이 **가장 최근 기록 5줄만** 출력해서 원인을 확인하세요.',
-          goals: [{ t: '마지막 5줄만 출력했다', ok: (x) => x.outs.includes(lastLines(x.text('/home/user/server.log'), 5)), now: (x) => (x.outs.some(Boolean) ? '출력한 내용이 마지막 5줄과 달라요' : '아직 출력한 내용이 없어요') }],
+          goals: [{ t: '`server.log`의 마지막 5줄만 출력하기', ok: (x) => x.outs.includes(lastLines(x.text('/home/user/server.log') || '', 5)), now: (x) => { const n = chunks(lastOut(x)).length; return !n ? '아직 출력한 내용이 없어요' : n === 5 ? '5줄이 나왔지만 로그의 끝부분이 아니에요' : `${n}줄이 나왔어요. 맨 끝의 5줄만 나와야 해요`; } }],
           hints: ['새 기록은 파일의 끝에 쌓여요.', '`tail`에 줄 수를 정하는 `-n` 옵션을 붙여 보세요.', '`tail -n 5 server.log`를 입력하세요.'],
           answer: ['tail -n 5 server.log'],
           after: '마지막에서 두 번째 줄의 `out of memory`가 원인이에요. 메모리가 부족해서 서버가 멈췄어요.',
@@ -316,10 +318,10 @@ COURSES.basic = {
           home: { 'report.txt': ['고객 만족도 조사 보고서', '', ...Array.from({ length: 60 }, (_, i) => `${i + 1}번 응답: ${['만족', '보통', '매우 만족', '불만족'][i % 4]}`), '', '결론: 응답자의 75%가 보통 이상으로 답했습니다.', '다음 조사는 내년 3월에 진행합니다.'].join('\n') + '\n' },
           story: '`report.txt`는 65줄짜리 보고서예요. **첫 줄의 제목**과 **마지막 두 줄의 결론**을 각각 출력하세요. 전체를 한꺼번에 출력하지는 마세요.',
           goals: [
-            { t: '첫 줄만 출력했다', ok: (x) => x.outs.some((o) => o.startsWith('고객 만족도 조사 보고서\n') && o.split('\n').length === 2), now: () => '첫 줄만 나온 출력이 없어요' },
-            { t: '마지막 두 줄만 출력했다', ok: (x) => x.outs.includes(lastLines(x.text('/home/user/report.txt'), 2)), now: () => '마지막 두 줄만 나온 출력이 없어요' },
+            { t: '첫 줄(제목)만 출력하기', ok: (x) => x.outs.includes('고객 만족도 조사 보고서\n'), now: () => '첫 줄 하나만 나온 출력이 아직 없어요' },
+            { t: '마지막 두 줄(결론)만 출력하기', ok: (x) => x.outs.includes(lastLines(x.text('/home/user/report.txt') || '', 2)), now: () => '마지막 두 줄만 나온 출력이 아직 없어요' },
           ],
-          rules: [{ t: '전체를 한꺼번에 출력하지 않기', ok: (x) => !x.outs.some((o) => o.split('\n').length > 40), now: () => '파일 전체가 출력됐어요' }],
+          rules: [{ t: '보고서 전체를 한꺼번에 출력하지 않기', ok: (x) => !x.outs.some((o) => chunks(o).length > 40), now: () => `보고서 전체를 출력했어요. ${RESET}` }],
           hints: ['앞부분을 보는 명령과 끝부분을 보는 명령을 각각 사용하세요.'],
           answer: ['head -n 1 report.txt', 'tail -n 2 report.txt'],
           after: '긴 파일도 필요한 부분만 골라 보면 금방 파악할 수 있어요.',
@@ -365,7 +367,7 @@ COURSES.basic = {
           title: '사라진 계약서 찾기',
           fs: { srv: { docs: { sales: { 2025: { 'invoice.pdf': 'pdf' }, 2026: { signed: { 'contract.pdf': 'pdf' }, 'quote.pdf': 'pdf' } }, hr: { 'form.pdf': 'pdf' } } } }, home: {},
           story: '공유 폴더 `/srv/docs` 어딘가에 `contract.pdf`가 있어요. 위치를 찾은 다음 **그 파일이 들어 있는 폴더로 이동**하세요.',
-          goals: [{ t: '`contract.pdf`가 있는 폴더로 이동하기', ok: (x) => x.cwd === '/srv/docs/sales/2026/signed', now: (x) => `지금은 ${x.cwd}` }],
+          goals: [{ t: '`contract.pdf`가 들어 있는 폴더로 이동하기', ok: (x) => x.cwd === '/srv/docs/sales/2026/signed', now: hereNow }],
           hints: ['파일의 이름을 알고 있어요. `find`와 `grep` 중 무엇을 써야 할까요?', '`find` 바로 뒤에 찾기 시작할 폴더를 적어요.', '`find /srv/docs -name contract.pdf`로 경로를 찾고, 그 폴더로 `cd` 하세요.'],
           answer: ['find /srv/docs -name contract.pdf', 'cd /srv/docs/sales/2026/signed'],
           after: '찾은 경로에서 마지막 파일 이름을 뺀 앞부분이 폴더예요.',
@@ -374,7 +376,7 @@ COURSES.basic = {
           title: '대소문자가 섞인 기록 찾기',
           home: { 'server.log': '10:01 INFO start\n10:02 Timeout while loading page\n10:03 INFO ok\n10:05 WARN timeout: db\n10:06 INFO ok\n10:08 ERROR TIMEOUT payment\n10:09 INFO end\n' },
           story: '`server.log`에 시간 초과 기록이 있어요. 그런데 `Timeout`, `timeout`, `TIMEOUT`처럼 제각각으로 적혀 있어요. **세 줄을 모두, 줄 번호와 함께** 한 번에 출력하세요.',
-          goals: [{ t: '세 줄이 줄 번호와 함께 나왔다', ok: (x) => x.outs.includes('2:10:02 Timeout while loading page\n4:10:05 WARN timeout: db\n6:10:08 ERROR TIMEOUT payment\n'), now: (x) => { const n = (x.outs.at(-1)?.match(/timeout/gi) || []).length; return n ? `마지막 출력에는 ${n}줄이 나왔어요${n === 3 ? '. 줄 번호가 빠졌어요' : ''}` : '아직 찾은 줄이 없어요'; } }],
+          goals: [{ t: '시간 초과 기록 세 줄을 줄 번호와 함께 출력하기', ok: (x) => x.outs.includes('2:10:02 Timeout while loading page\n4:10:05 WARN timeout: db\n6:10:08 ERROR TIMEOUT payment\n'), now: (x) => { const n = (lastOut(x).match(/timeout/gi) || []).length; return !n ? '아직 찾은 줄이 없어요' : chunks(lastOut(x)).length > n ? '다른 줄까지 함께 나왔어요' : n < 3 ? `세 줄 가운데 ${n}줄만 나왔어요` : '세 줄을 모두 찾았어요. 줄 번호도 붙여 보세요'; } }],
           hints: ['대소문자를 무시하는 옵션과 줄 번호를 붙이는 옵션이 필요해요.', '`-i`와 `-n`을 함께 쓰세요. `-in`처럼 붙여도 돼요.', '`grep -in timeout server.log`를 입력하세요.'],
           answer: ['grep -in timeout server.log'],
           after: '로그를 남기는 프로그램마다 표기가 달라요. 무언가 빠진 것 같으면 `-i`를 붙여 다시 찾아보세요.',
@@ -383,10 +385,8 @@ COURSES.basic = {
           title: '어느 파일에 적어 뒀더라?', solo: true,
           home: { notes: { 'meeting.txt': '10시 회의\n발표 자료 준비\n', 'shopping.txt': '우유, 달걀\n', trip: { 'day1.txt': '바다 보기\n', 'packing.txt': '충전기 챙기기\n송장 번호 5521-8890\n' }, 'ideas.txt': '블로그 글감\n' } },
           story: '`notes` 폴더 어딘가에 ‘송장’ 번호를 적어 뒀어요. 파일 이름은 기억나지 않아요. 그 파일을 찾아서 홈 폴더에 `found.txt`라는 이름으로 **복사**하세요.',
-          goals: [
-            { t: '`/home/user/found.txt`에 송장 번호가 있다', ok: (x) => x.text('/home/user/found.txt') === '충전기 챙기기\n송장 번호 5521-8890\n', now: (x) => (x.has('/home/user/found.txt') ? '다른 내용의 파일이에요' : 'found.txt가 아직 없어요') },
-            { t: '원래 파일은 그대로 있다', ok: (x) => x.has('/home/user/notes/trip/packing.txt'), now: () => '원래 파일이 사라졌어요' },
-          ],
+          goals: [{ t: '송장 번호가 적힌 파일을 홈 폴더에 `found.txt`로 복사하기', ok: (x) => x.text('/home/user/found.txt') === '충전기 챙기기\n송장 번호 5521-8890\n', now: (x) => (x.has('/home/user/found.txt') ? '`found.txt`의 내용이 송장 번호를 적어 둔 파일과 달라요' : '홈 폴더에 `found.txt`가 아직 없어요') }],
+          rules: [{ t: '원래 파일은 그 자리에 그대로 두기', ok: (x) => x.has('/home/user/notes/trip/packing.txt'), now: () => `원래 파일이 사라졌어요. 옮기지 말고 복사해야 해요. ${UNDO}` }],
           hints: ['내용을 알고 이름을 모를 때 쓰는 명령을 떠올려 보세요.', '`grep`에 `-r`을 붙이면 폴더 안의 모든 파일을 찾아봐요.'],
           answer: ['grep -r 송장 notes', 'cp notes/trip/packing.txt found.txt', 'cat found.txt'],
           after: '내용으로 찾을 때는 `grep -r`, 이름으로 찾을 때는 `find`. 이 구분만 확실하면 웬만한 파일은 찾을 수 있어요.',
@@ -438,10 +438,8 @@ COURSES.basic = {
           title: '기존 기록을 지키며 한 줄 추가하기',
           home: { 'worklog.txt': '12-28 서버 점검 완료\n12-29 백업 완료\n12-30 권한 정리 완료\n' },
           story: '작업 기록 파일 `worklog.txt`에 이미 세 줄이 적혀 있어요. 오늘의 결과 `12-31 log check done`을 **맨 끝에 한 줄 추가**하세요. 기존 기록은 한 글자도 바뀌면 안 돼요.',
-          goals: [
-            { t: '새 줄이 추가됐다', ok: (x) => /(^|\n)12-31 log check done\n$/.test(x.text('/home/user/worklog.txt') || ''), now: (x) => `마지막 줄: ${(x.text('/home/user/worklog.txt') || '').trimEnd().split('\n').at(-1) || '비어 있음'}` },
-            { t: '기존 세 줄이 그대로 남아 있다', ok: (x) => (x.text('/home/user/worklog.txt') || '').startsWith('12-28 서버 점검 완료\n12-29 백업 완료\n12-30 권한 정리 완료\n'), now: () => '기존 기록이 사라졌어요. 되돌리기로 살릴 수 있어요' },
-          ],
+          goals: [{ t: '`worklog.txt` 맨 끝에 `12-31 log check done` 추가하기', ok: (x) => /(^|\n)12-31 log check done\n$/.test(x.text('/home/user/worklog.txt') || ''), now: (x) => endNow(x.text('/home/user/worklog.txt')) }],
+          rules: [{ t: '원래 있던 세 줄은 그대로 두기', ok: (x) => (x.text('/home/user/worklog.txt') || '').startsWith('12-28 서버 점검 완료\n12-29 백업 완료\n12-30 권한 정리 완료\n'), now: () => `원래 있던 기록이 사라졌어요. ${UNDO}` }],
           hints: ['글자를 출력하는 명령과, 출력을 파일로 보내는 기호가 필요해요.', '`>`와 `>>` 중에서 원래 내용을 지우지 않는 것은 무엇일까요?', '`echo "12-31 log check done" >> worklog.txt`를 입력하세요.'],
           answer: ['echo "12-31 log check done" >> worklog.txt', 'cat worklog.txt'],
           after: '꺾쇠 하나 차이로 결과가 완전히 달라져요. 파일을 다루기 전에 `>`인지 `>>`인지 한 번 더 확인하세요.',
@@ -450,7 +448,10 @@ COURSES.basic = {
         {
           title: '경고 개수 보고하기', solo: true,
           story: '`app.log`에 `WARN`이 들어 있는 줄이 몇 개인지 세어서, 그 **숫자만** `warn-count.txt`에 저장하세요.',
-          goals: [{ t: '`warn-count.txt`에 정확한 숫자만 들어 있다', ok: (x) => x.text('/home/user/warn-count.txt')?.trim() === '3', now: (x) => (x.has('/home/user/warn-count.txt') ? `지금 내용: ${x.text('/home/user/warn-count.txt').trim().slice(0, 40) || '비어 있음'}` : 'warn-count.txt가 아직 없어요') }],
+          goals: [{
+            t: '`WARN`이 있는 줄의 개수를 `warn-count.txt`에 저장하기', ok: (x) => x.text('/home/user/warn-count.txt')?.trim() === '3',
+            now: (x) => { const t = x.text('/home/user/warn-count.txt'); return t === undefined ? '`warn-count.txt`가 아직 없어요' : /^\d+\n$/.test(t) ? `${josa(t.trim(), '이라고', '라고')} 적혀 있어요. 정확한 개수가 아니에요` : t ? '숫자 말고 다른 글자가 들어 있어요. 개수만 있어야 해요' : '`warn-count.txt`가 비어 있어요'; },
+          }],
           hints: ['고르기, 세기, 저장하기를 차례로 이어 보세요.', '`|`로 두 명령을 잇고, 맨 끝에 `>`로 저장하세요.'],
           answer: ['grep WARN app.log | wc -l > warn-count.txt', 'cat warn-count.txt'],
           after: '파이프로 이어 붙인 전체의 마지막 출력이 `>`를 통해 파일로 들어가요. `grep -c WARN app.log > warn-count.txt`도 같은 결과예요.',
@@ -507,10 +508,8 @@ COURSES.basic = {
           title: '나만 볼 수 있는 파일 만들기',
           home: { 'secret.txt': F('개인 정보\n', { mode: 0o664 }) },
           story: '`secret.txt`에 개인 정보가 들어 있어요. **나만 읽고 쓸 수 있고, 다른 사람은 아무것도 할 수 없게** 권한을 바꾸세요.',
-          goals: [
-            { t: '소유자는 읽고 쓸 수 있다', ok: (x) => x.mode('/home/user/secret.txt')[0] === '6', now: (x) => `지금 권한은 ${x.mode('/home/user/secret.txt')}` },
-            { t: '그룹과 그 외 사용자는 아무것도 할 수 없다', ok: (x) => x.mode('/home/user/secret.txt').slice(1) === '00', now: (x) => `지금 권한은 ${x.mode('/home/user/secret.txt')}` },
-          ],
+          goals: [{ t: '그룹과 그 외 사용자의 권한 모두 끄기', ok: (x) => x.mode('/home/user/secret.txt')?.endsWith('00'), now: (x) => permNow(x.node('/home/user/secret.txt')) }],
+          rules: [{ t: '소유자인 나는 지금처럼 읽고 쓸 수 있게 두기', ok: (x) => x.mode('/home/user/secret.txt')?.[0] === '6', now: (x) => `내 권한이 달라졌어요. ${permNow(x.node('/home/user/secret.txt'))}` }],
           hints: ['읽기는 4, 쓰기는 2예요. 둘 다 켜려면 더하세요. 아무것도 켜지 않으면 0이에요.', '소유자, 그룹, 그 외 순서로 숫자 세 개를 적어요.', '`chmod 600 secret.txt`를 입력하세요.'],
           answer: ['chmod 600 secret.txt', 'ls -l secret.txt'],
           after: '비밀번호나 접속 열쇠처럼 남이 보면 안 되는 파일은 `600`이 기본이에요.',
@@ -520,11 +519,14 @@ COURSES.basic = {
           home: {}, cwd: '/srv/team',
           fs: { srv: { team: D({ 'plan.txt': F('팀 계획\n', { own: 'user', grp: 'user', mode: 0o600 }) }, { own: 'user', grp: 'team', mode: 0o775 }) } },
           story: '`plan.txt`를 공유했는데 팀원 `minsu`가 열 수 없대요. `minsu`는 `team` 그룹에 속해 있어요. **팀원은 읽기만 할 수 있고, 팀이 아닌 사람은 볼 수 없게** 고쳐 주세요.',
-          goals: [
-            { t: '팀원 `minsu`가 읽을 수 있다', ok: (x) => readBy(x, '/srv/team/plan.txt', 'minsu', ['minsu', 'team'], 4), now: (x) => `그룹은 ${x.own('/srv/team/plan.txt').split(':')[1]}, 권한은 ${x.mode('/srv/team/plan.txt')}` },
-            { t: '팀원은 고칠 수 없다', ok: (x) => !readBy(x, '/srv/team/plan.txt', 'minsu', ['minsu', 'team'], 2), now: () => '팀원이 고칠 수도 있어요' },
-            { t: '팀이 아닌 `jiwoo`는 읽을 수 없다', ok: (x) => !readBy(x, '/srv/team/plan.txt', 'jiwoo', ['jiwoo'], 4), now: () => '누구나 읽을 수 있어요' },
-            { t: '나는 읽고 쓸 수 있다', ok: (x) => readBy(x, '/srv/team/plan.txt', 'user', ['user', 'team'], 4) && readBy(x, '/srv/team/plan.txt', 'user', ['user', 'team'], 2), now: () => '내 권한이 부족해요' },
+          goals: [{
+            t: '팀원 `minsu`가 `plan.txt`를 읽을 수 있게 하기', ok: (x) => planFor(x, 'minsu', ['minsu', 'team'], 4),
+            now: (x) => { const n = x.node(TEAM_PLAN); return n?.grp === 'team' ? '파일의 그룹은 `team`이에요. 그룹에 읽기 권한도 필요해요' : n?.mode & 0o040 ? '그룹에 읽기 권한은 있지만 파일의 그룹이 `team`이 아니에요' : '`minsu`가 아직 읽을 수 없어요'; },
+          }],
+          rules: [
+            { t: '팀원은 내용을 고칠 수 없게 하기', ok: (x) => !planFor(x, 'minsu', ['minsu', 'team'], 2), now: () => '팀원이 내용을 고칠 수도 있게 됐어요.' },
+            { t: '팀이 아닌 `jiwoo`는 볼 수 없게 하기', ok: (x) => !planFor(x, 'jiwoo', ['jiwoo'], 4), now: () => '팀이 아닌 사람도 볼 수 있게 됐어요.' },
+            { t: '나는 지금처럼 읽고 쓸 수 있게 두기', ok: (x) => [4, 2].every((bit) => planFor(x, 'user', ['user', 'team'], bit)), now: () => '이제 내가 읽거나 쓸 수 없어요.' },
           ],
           hints: ['먼저 `ls -l plan.txt`로 그룹이 무엇인지 확인하세요. `minsu`는 그 그룹에 속해 있을까요?', '그룹을 `team`으로 바꾸고, 그룹에게 읽기 권한을 주세요.', '`sudo chown user:team plan.txt` 다음에 `chmod 640 plan.txt`를 입력하세요.'],
           answer: ['ls -l plan.txt', 'sudo chown user:team plan.txt', 'chmod 640 plan.txt', 'ls -l plan.txt'],
@@ -535,8 +537,8 @@ COURSES.basic = {
           home: { 'data.txt': '중요한 자료\n', 'backup.sh': F('#!/bin/bash\nmkdir -p backup\ncp data.txt backup/\necho "backup complete"\n', { mode: 0o664 }) },
           story: '`backup.sh`는 `data.txt`를 백업하는 스크립트예요. 그런데 `./backup.sh`로 실행하면 오류가 나요. 원인을 찾아 고치고, 스크립트를 실행해서 백업을 완료하세요.',
           goals: [
-            { t: '소유자가 `backup.sh`를 실행할 수 있다', ok: (x) => can(x.node('/home/user/backup.sh'), { name: 'user', groups: [] }, 1), now: (x) => `지금 권한은 ${x.mode('/home/user/backup.sh')}` },
-            { t: '`backup/data.txt`가 만들어졌다', ok: (x) => x.text('/home/user/backup/data.txt') === '중요한 자료\n', now: () => '백업 파일이 아직 없어요' },
+            { t: '`backup.sh`를 실행할 수 있게 만들기', ok: (x) => /[1357]/.test(x.mode('/home/user/backup.sh')?.[0]), now: (x) => permNow(x.node('/home/user/backup.sh')) },
+            { t: '스크립트를 실행해서 `backup/data.txt` 만들기', ok: (x) => x.text('/home/user/backup/data.txt') === '중요한 자료\n', now: () => '백업 파일이 아직 없어요' },
           ],
           hints: ['오류 문장의 마지막 부분을 읽고, `ls -l`에서 `x`가 있는지 보세요.', '소유자(u)에게 실행(x)을 더하면(+) 돼요.'],
           answer: ['./backup.sh', 'ls -l backup.sh', 'chmod u+x backup.sh', './backup.sh', 'ls backup'],
@@ -558,10 +560,10 @@ COURSES.basic = {
         title: '결제 오류 기록 정리하기', solo: true, final: true,
         story: '결제 서비스에 문제가 생겼어요. `/srv/shop` 아래 어딘가에 `payment.log`가 있어요. 로그를 찾아 **마지막 몇 줄을 확인**하고, `ERROR`가 들어 있는 줄만 홈 폴더의 `errors.txt`에 저장하세요. 그 파일은 **나는 읽고 쓰고, 그룹은 읽기만, 나머지는 접근할 수 없게** 하세요. 마지막으로 내용과 권한을 터미널에서 직접 확인하세요.',
         goals: [
-          { t: '`payment.log`의 끝부분을 확인했다', ok: (x) => x.cmds.some((t) => ['tail', 'less'].includes(t.name) && t.acts.some((a) => a.k === 'lines' && a.paths.includes('/srv/shop/batch/daily/payment.log'))), now: () => '아직 로그의 끝부분을 보지 않았어요' },
-          { t: '`errors.txt`에 ERROR 줄만 정확히 들어 있다', ok: (x) => x.text('/home/user/errors.txt') === errorsOf(x.text('/srv/shop/batch/daily/payment.log')), now: (x) => (x.has('/home/user/errors.txt') ? `지금 ${chunks(x.text('/home/user/errors.txt')).length}줄이 들어 있어요. ERROR 줄은 4줄이에요` : 'errors.txt가 아직 없어요') },
-          { t: '권한이 소유자 rw, 그룹 r, 그 외 없음', ok: (x) => x.mode('/home/user/errors.txt') === '640', now: (x) => (x.has('/home/user/errors.txt') ? `지금 권한은 ${x.mode('/home/user/errors.txt')}` : '') },
-          { t: '파일 내용과 권한을 직접 확인했다', ok: (x) => x.outs.includes(x.text('/home/user/errors.txt')) && x.outs.some((o) => /^-rw-r-----.*errors\.txt/m.test(o)), now: () => '`errors.txt`의 내용과 바뀐 권한을 화면에 출력해 보세요' },
+          { t: '`payment.log`를 찾아 마지막 몇 줄 확인하기', ok: (x) => x.cmds.some((t) => ['tail', 'less'].includes(t.name) && t.acts.some((a) => a.k === 'lines' && a.paths.includes('/srv/shop/batch/daily/payment.log'))), now: () => '로그의 끝부분을 아직 보지 않았어요' },
+          { t: '`ERROR`가 있는 줄만 홈 폴더의 `errors.txt`에 저장하기', ok: (x) => x.text('/home/user/errors.txt') === errorsOf(x.text('/srv/shop/batch/daily/payment.log') || ''), now: (x) => linesNow('errors.txt', x.text('/home/user/errors.txt'), 4) },
+          { t: '`errors.txt`를 나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게 하기', ok: (x) => x.mode('/home/user/errors.txt') === '640', now: (x) => permNow(x.node('/home/user/errors.txt')) },
+          { t: '`errors.txt`의 내용과 바뀐 권한을 출력해서 확인하기', ok: (x) => x.outs.includes(x.text('/home/user/errors.txt')) && x.outs.some((o) => /^-rw-r-----.*errors\.txt/m.test(o)), now: (x) => `${x.outs.includes(x.text('/home/user/errors.txt')) ? '바뀐 권한' : '파일 내용'}을 아직 출력하지 않았어요` },
         ],
         hints: ['이름으로 파일을 찾는 명령부터 시작하세요.', '찾은 경로를 `tail`과 `grep`에 그대로 써 보세요. 저장할 때는 `>`가 필요해요.', '권한은 숫자 세 개로 정하고, `cat`과 `ls -l`로 확인하세요.'],
         answer: ['find /srv/shop -name payment.log', 'tail /srv/shop/batch/daily/payment.log', 'grep ERROR /srv/shop/batch/daily/payment.log > errors.txt', 'chmod 640 errors.txt', 'cat errors.txt', 'ls -l errors.txt'],

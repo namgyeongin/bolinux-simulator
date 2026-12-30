@@ -653,7 +653,6 @@ function flowScene(m, box, { pipe }) {
 /* ── 권한 ────────────────────────────────────────────────── */
 
 const ROLES = [['u', '소유자', 6], ['g', '그룹', 3], ['o', '그 외', 0]];
-const canList = (bits) => [[4, '읽기'], [2, '쓰기'], [1, '실행']].filter(([v]) => bits & v).map(([, t]) => t).join('·') || '없음';
 
 function permCard({ path, dir, own, grp, mode }) {
   const letters = ROLES.map(([k, , at]) => `<b class="${k}">${rwx(mode >> at)}</b>`).join('');

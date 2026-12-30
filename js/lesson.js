@@ -1,5 +1,5 @@
 'use strict';
-/* 한 단계의 시작 상태를 만들고, 목표와 풀이 조건을 채점한다.
+/* 한 단계의 시작 상태를 만들고, 할 일과 지켜야 할 조건을 채점한다.
  *
  * 과정(COURSES.이름)의 구조는 courses/basic.js 맨 위에 적어 두었다. */
 
@@ -28,6 +28,23 @@ function makeLog(count, marks = {}) {
   return text;
 }
 
+/* 미션에서 '지금 어떤 상태인지' 알려 주는 말 */
+const UNDO = '**되돌리기**를 누르면 살릴 수 있어요.';
+const RESET = '**처음 상태로**를 누르고 다시 해 보세요.';
+const lastOut = (x) => x.outs.findLast(Boolean) || '';
+const hereNow = (x) => `\`${x.cwd}\`에 있어요`;
+const permNow = (n) => (n ? [['소유자', 6], ['그룹', 3], ['그 외', 0]].map(([who, at]) => `${who} ${canList(n.mode >> at)}`.replace(/ /g, '\u00a0')).join(', ') : '파일이 없어요');
+const endNow = (text) => (text ? `맨 끝 줄은 ${josa(plain(chunks(text).at(-1)), '이에요', '예요')}` : text === '' ? '파일이 비어 있어요' : '파일이 없어요');
+const linesNow = (name, text, want) => {
+  const n = chunks(text || '').length;
+  return text === undefined ? `\`${name}\`가 아직 없어요` : n === want ? `\`${name}\`의 줄 수는 맞지만 내용이 달라요` : `\`${name}\`에 ${n}줄이 있어요. 모두 ${want}줄이어야 해요`;
+};
+
+/* 개념과 따라 하기에는 할 일이 하나씩 있다. */
+const goalsOf = (step) => step.goals || [step.demo
+  ? { t: '설명을 읽고 **시연 보기** 누르기', ok: (x) => x.log.length > 0 }
+  : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => x.log.some((r) => Shell.same(r.line, step.cmd))) }];
+
 const Lesson = {
   start(course, unit, step) {
     const pick = (key) => step[key] ?? unit[key];
@@ -55,7 +72,7 @@ const Lesson = {
       has: (p) => !!fs.at(p),
       text: (p) => fs.at(p)?.text,
       names: (p) => (fs.at(p)?.dir ? fs.list(fs.at(p)).map((n) => n.name) : []),
-      mode: (p) => fs.at(p) && (fs.at(p).mode & 0o777).toString(8),
+      mode: (p) => fs.at(p) && (fs.at(p).mode & 0o777).toString(8).padStart(3, '0'),
       own: (p) => fs.at(p) && `${fs.at(p).own}:${fs.at(p).grp}`,
       node: (p) => fs.at(p),
     });
@@ -73,16 +90,12 @@ const Lesson = {
 
   judge(step, world, log) {
     const x = Lesson.look(world, log);
-    if (step.cmd) {
-      const ok = step.ok ? step.ok(x) : log.some((r) => Shell.same(r.line, step.cmd));
-      return { ok, goals: [], rules: [] };
-    }
-    const grade = (list = []) => list.map((g) => {
+    const grade = (list) => list.map((g) => {
       const ok = !!g.ok(x);
       return { t: g.t, ok, now: !ok && g.now ? g.now(x) : '' };
     });
-    const goals = grade(step.goals);
-    const rules = grade(step.rules);
+    const goals = grade(goalsOf(step));
+    const rules = grade(step.rules || []);
     return { goals, rules, ok: [...goals, ...rules].every((g) => g.ok) };
   },
 };

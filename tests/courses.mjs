@@ -1,6 +1,6 @@
 // 모든 단계를 실제로 풀어 본다. test.mjs가 불러 쓴다.
 export default function testCourses({ app, check }) {
-  const { COURSES, Lesson, Shell, coach } = app;
+  const { COURSES, Fs, Lesson, Shell, coach } = app;
 
   for (const [id, course] of Object.entries(COURSES)) {
     for (const unit of course.units) {
@@ -32,7 +32,19 @@ export default function testCourses({ app, check }) {
         const end = play(step.cmd ? [step.cmd] : step.answer);
         const result = Lesson.judge(step, end.world, end.log);
         check(`${where} · 풀이로 통과한다`, result.ok ? true : JSON.stringify([...result.goals, ...result.rules].filter((g) => !g.ok)), true);
-        if (!step.cmd) check(`${where} · 힌트가 있다`, step.hints.length > 0 && !!step.after, true);
+        if (step.cmd) return;
+        check(`${where} · 힌트가 있다`, step.hints.length > 0 && !!step.after, true);
+
+        // 할 일에는 아직 안 된 일만 있고, 지켜야 할 조건은 시작하자마자 어긴 상태가 아니다
+        const { goals, rules } = Lesson.judge(step, first.world, []);
+        const say = (list) => list.map((g) => g.t).join(' / ');
+        check(`${where} · 이미 끝난 할 일이 없다`, say(goals.filter((g) => g.ok)), '');
+        check(`${where} · 시작부터 어긴 조건이 없다`, say(rules.filter((g) => g.now)), '');
+        check(`${where} · 할 일은 '~하기'로 끝난다`, say([...goals, ...rules].filter((g) => !/기$/.test(g.t))), '');
+        // 파일이 모두 사라져도 채점이 멈추지 않고, 지금 상태를 알리는 글이 깨지지 않는다
+        const bare = { ...first.world, hosts: Object.fromEntries(Object.entries(first.world.hosts).map(([k, h]) => [k, { ...h, fs: Fs.build({}, course.user) }])), tabs: first.world.tabs.map((t) => ({ ...t, stack: t.stack.map((s) => ({ ...s, cwd: 1 })) })) };
+        const words = [first.world, bare].flatMap((w) => { const j = Lesson.judge(step, w, []); return [...j.goals, ...j.rules].map((g) => g.now); });
+        check(`${where} · 지금 상태를 알리는 글`, words.filter((w) => typeof w !== 'string' || /undefined|null|NaN/.test(w) || (w.match(/`/g) || []).length % 2).join(' / '), '');
       });
     }
   }
@@ -57,6 +69,26 @@ export default function testCourses({ app, check }) {
   check('대표 미션 cd /Data 안내', attempt('cd /Data').coach.title, '대소문자가 달라요');
   check('대표 미션 ls /data', row('ls /data'), 'false false /home/user');
   check('대표 미션 ls /data 안내', /이동하는 명령/.test(attempt('ls /data').react), true);
+
+  /* 덜 풀었거나 잘못 풀었을 때 지금 상태를 알려주는가. 끝낸 일은 o, | 뒤는 어긴 조건 */
+  const state = (at, ...lines) => {
+    const [id, u, s] = at.split('/');
+    const [course, unit] = [COURSES[id], COURSES[id].units[u - 1]];
+    let world = Lesson.start(course, unit, unit.steps[s - 1]);
+    const log = lines.map((line) => { const r = Shell.run(world, line); world = r.world; return r; });
+    const j = Lesson.judge(unit.steps[s - 1], world, log);
+    return `${j.goals.map((g) => (g.ok ? 'o' : g.now)).join(' / ')} | ${j.rules.map((g) => g.now).filter(Boolean).join(' / ')}`.replace(/\u2060/g, '').replace(/\u00a0/g, ' '); // 줄 끝에서 갈라지지 않게 넣은 글자는 빼고 비교한다
+  };
+  for (const [want, ...run] of [
+    ['도착은 했지만 상대경로로', 'basic/2/6', 'cd ../../data'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd /home/user/photos'], ['상대경로가 아닌 방법으로', 'basic/2/7', 'cd'],
+    ['`photos` 폴더가 아직 없어요 / 사진이 `photos`에 0장, `downloads`에 2장', 'basic/3/7'], ['o / 사진이 `photos`에 2장, `downloads`에 2장 있어요 | ', 'basic/3/7', 'mkdir photos', 'cp downloads/*.jpg photos/'], ['o / o | `todo.txt`가 원래 자리에 없어요', 'basic/3/7', 'mkdir photos', 'mv downloads/* photos/'],
+    ['새 파일이 생겼지만', 'basic/3/8', 'cp "old report.txt" report-2025.txt'], ['`tmp`가 빠졌어요', 'basic/3/9', 'rm -r project/tmp', 'cp -r project project-backup'], ['500줄이 나왔어요', 'basic/4/5', 'cat server.log'], ['5줄이 나왔지만', 'basic/4/5', 'head -n 5 server.log'], ['보고서 전체를 출력했어요', 'basic/4/6', 'cat report.txt'],
+    ['세 줄 가운데 1줄만', 'basic/5/6', 'grep timeout server.log'], ['줄 번호도 붙여', 'basic/5/6', 'grep -i timeout server.log'], ['다른 줄까지', 'basic/5/6', 'cat server.log'], ['옮기지 말고', 'basic/5/7', 'mv notes/trip/packing.txt found.txt'],
+    ['맨 끝 줄은 `12-30 권한 정리 완료`예요', 'basic/6/6'], ['o | 원래 있던 기록이 사라졌어요', 'basic/6/6', 'echo "12-31 log check done" > worklog.txt'], ['`14`라고 적혀', 'basic/6/7', 'cat app.log | wc -l > warn-count.txt'], ['숫자 말고', 'basic/6/7', 'grep WARN app.log > warn-count.txt'],
+    ['소유자 읽기·쓰기, 그룹 읽기, 그 외 없음 | ', 'basic/7/6', 'chmod 640 secret.txt'], ['o | 내 권한이 달라졌어요. 소유자 없음', 'basic/7/6', 'chmod 000 secret.txt'], ['그룹은 `team`이에요', 'basic/7/7', 'sudo chown user:team plan.txt'], ['`team`이 아니에요', 'basic/7/7', 'chmod 640 plan.txt'], ['o | 팀이 아닌 사람도', 'basic/7/7', 'chmod 644 plan.txt'],
+    ['아직 없는 폴더: `tests` / 아직 없는 파일: `src/main.py` | ', 'dev/1/3', 'mkdir -p coupon/src', 'touch coupon/README.md'], ['`usage.txt`에 3줄이 있어요. 모두 5줄이어야 해요 / o', 'dev/2/2', 'grep -rn calc_discount src > usage.txt'], ['o | 원래 있던 내용이', 'dev/3/3', 'echo ".env" > .gitignore'], ['o | 필요한 파일까지', 'dev/4/2', 'rm -r build*'],
+    ['맨 끝 줄은 `log_level=info`예요 | 서버를 확인하지 않고 바꿨어요', 'ops/1/3', 'echo "debug=true" >> /app/config/app.conf'], ['예전 오류까지', 'ops/2/2', 'grep ERROR /app/logs/app.log'], ['없는 줄까지', 'ops/2/2', 'tail -n 100 /app/logs/app.log'], ['바꾸기 전에 복사', 'ops/4/2', 'hostname', 'echo "maintenance=on" >> /app/config/app.conf', 'cp /app/config/app.conf /app/backup/'],
+  ]) check(`지금 상태 ${run.join(' ')}`, state(...run).includes(want) || state(...run), true);
 
   /* 자주 하는 실수의 해설 */
   const told = (line) => Object.values(coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[2], { home: { 'a.log': 'INFO 1\nERROR 2\n', 'b.log': 'INFO 3\n', box: {} } }), line))).join(' | ');
@@ -86,7 +118,7 @@ export default function testCourses({ app, check }) {
   const m1 = u1.steps[2];
   const wrong = Shell.run(Lesson.start(ops, u1, m1), 'echo "debug=true" >> /app/config/app.conf');
   const judged = Lesson.judge(m1, wrong.world, [wrong]);
-  check('운영 서버를 잘못 고치면 두 목표 모두 실패', judged.goals.map((g) => g.ok).join(), 'false,false');
+  check('운영 서버를 잘못 고치면 할 일도 조건도 실패', [...judged.goals, ...judged.rules].map((g) => g.ok).join(), 'false,false,false');
   check('운영 서버 경고', /prod01/.test(m1.react(Lesson.look(wrong.world, [wrong]), wrong)), true);
   const start = Lesson.start(ops, ops.units[2], ops.units[2].steps[0]);
   const text = (line) => Shell.run(start, line).out.map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '');

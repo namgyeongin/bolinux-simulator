@@ -38,6 +38,7 @@ const can = (n, who, bit) => {
   return ((n.mode >> { u: 6, g: 3, o: 0 }[roleOf(n, who)]) & bit) > 0;
 };
 const rwx = (bits) => (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + (bits & 1 ? 'x' : '-');
+const canList = (bits) => [[4, '읽기'], [2, '쓰기'], [1, '실행']].filter(([v]) => bits & v).map(([, t]) => t).join('\u2060·\u2060') || '없음'; // \u2060은 '읽기·쓰기'가 줄 끝에서 갈라지지 않게 붙여 둔다
 const modeText = (n) => {
   const s = (n.dir ? 'd' : '-') + rwx(n.mode >> 6) + rwx(n.mode >> 3) + rwx(n.mode);
   return n.mode & 0o1000 ? s.slice(0, -1) + (n.mode & 1 ? 't' : 'T') : s;

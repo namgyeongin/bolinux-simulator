@@ -114,7 +114,7 @@ class Lab {
     this.terms?.forEach((t) => t.destroy());
     this.frame?.el.remove();
     this.world = Lesson.start(course, unit, step);
-    Object.assign(this, { log: [], past: [], known: {}, passed: false, checked: false, fit: unit.win !== false });
+    Object.assign(this, { log: [], past: [], known: {}, passed: false, fit: unit.win !== false });
     this.frame = makeFrame(course, { root: step.root || unit.root, world: this.world, onTab: (i) => this.openTab(i) });
     this.terms = this.world.tabs.map((tab, i) => new Terminal({
       world: () => ({ ...this.world, tab: i }),
@@ -214,20 +214,21 @@ class Lab {
     this.term.focus();
   }
 
-  /* ── 채점 ── */
-  check(pressed = false) {
+  /* ── 채점 ──
+   * 명령을 실행할 때마다 저절로 확인한다. 독립 실습만 [정답 확인]을 누를 때(pressed) 확인한다. */
+  check(pressed) {
     const { step } = this;
-    if (step.free) return;
-    if (step.demo) { if (this.log.length) this.pass(); return; }
-    if (pressed) this.checked = true;
+    if (step.free || this.passed || (step.solo && !pressed)) return;
     const result = Lesson.judge(step, this.world, this.log);
-    if (step.cmd) { if (result.ok) this.pass(); return; }
-    if (!step.solo || pressed) this.drawGoals(result);
-    if (result.ok && (!step.solo || pressed)) this.pass();
-    if (pressed && !result.ok) $('.goals', this.guide).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    this.drawGoals(result);
+    const react = this.log.length && step.react?.(Lesson.look(this.world, this.log), this.log.at(-1));
+    if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
+    const hit = $$('.todo .new', this.guide).at(-1); // 방금 바뀐 줄과 그다음 할 일이 보이게 한다
+    if (step.story) (pressed ? $('.todo', this.guide) : hit?.nextElementSibling || hit)?.scrollIntoView({ block: pressed ? 'start' : 'nearest', behavior: 'smooth' });
+    if (result.ok) this.pass();
+    else if (pressed) $('[data-do=check]', this.guide).textContent = '다시 확인';
   }
   pass() {
-    if (this.passed) return;
     this.passed = true;
     store.done = { ...saved().done, ...store.done, [this.key]: 1 }; // 다른 탭에서 마친 단계도 잃지 않는다
     save();
@@ -317,15 +318,16 @@ class Lab {
     const { step, unit, u, s, id, course } = this;
     const say = (title, text, extra = '') => (text ? `<h2>${title}</h2><p>${rich(text)}</p>${extra}` : '');
     const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
+    const todo = (line, more = '') => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line)}</div>` : ''}${more}</section>`;
     const body = step.free ? this.freeHtml()
-      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}<div class="g-cmd">${tokensHtml(step.demo)}</div><div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>`
-      : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, `<div class="g-cmd">${tokensHtml(step.cmd)}</div>${parts('what')}`)}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
-      : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}<div class="goals"></div><ol class="hints"></ol><div class="acts"><button class="main" data-do="check">정답 확인</button><button data-do="hint">${icon('bulb', 15)}<span></span></button></div>${step.solo ? '<p class="fine">보조 화면을 끄고 터미널 출력만으로 풀어 보세요. 필요하면 위에서 다시 켤 수 있어요.</p>' : ''}`;
+      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}${todo(step.demo, `<button class="main" data-do="demo">${icon('play', 14)}시연 보기</button>`)}`
+      : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, todo(step.cmd) + parts('what'))}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
+      : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}${todo()}<ol class="hints"></ol><div class="acts">${step.solo ? '<button class="main" data-do="check">정답 확인</button>' : ''}<button data-do="hint">${icon('bulb', 15)}<span></span></button></div>`;
     const go = (to, cls, label) => `<a class="${cls}" href="${to.href}" title="${esc(to.title)}"><small>${label}</small><span>${esc(to.title)}</span></a>`;
     const prev = this.near(-1);
     const next = this.near(1);
-    this.guide.innerHTML = `<div class="g-scroll">
-        <p class="g-kind ${step.demo ? 'c' : step.cmd ? 'g' : 'm'}">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
+    this.guide.innerHTML = `<div class="g-scroll ${step.demo ? 'c' : step.cmd ? 'g' : step.free ? '' : 'm'}">
+        <p class="g-kind">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
         <h1>${rich(step.title)}</h1>
         ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
         ${body}<div class="won" hidden></div>
@@ -334,7 +336,8 @@ class Lab {
       ${u < 0 ? '' : `<nav class="g-nav" aria-label="앞뒤 단계">${prev ? go(prev, 'prev', `${icon('back', 13)}이전 ${prev.no}`) : ''}${go(next || { href: '#/', title: '다른 실습 고르기' }, 'next', `${next ? `다음 ${next.no}` : '홈으로'}${icon('forward', 13)}`)}</nav>`}`;
     this.hints = 0;
     this.drawKnown();
-    if (step.goals) { this.drawGoals(step.solo ? null : Lesson.judge(step, this.world, [])); this.drawHints(); }
+    if (!step.free) this.drawGoals(Lesson.judge(step, this.world, []), !step.solo);
+    if (step.hints) this.drawHints();
   }
   /* 바로 앞(-1)이나 뒤(1)의 단계. 단원의 끝에서는 옆 단원으로 이어진다. */
   near(d) {
@@ -345,24 +348,33 @@ class Lab {
     return step && { href: linkOf(this.id, u, s), no: noOf(units[u], s), title: step.title };
   }
 
-  /* 실행 결과(목표)와 풀이 조건을 따로 보여준다. 정답 확인을 누른 뒤에는 목표와 다른 점도 적는다. */
-  drawGoals(result) {
-    const { step } = this;
-    const list = (title, items, key) => (items && items.length ? `<h2>${title}</h2><ul>${items.map((g, i) => {
-      const r = result && result[key][i];
-      return `<li class="${r && r.ok ? 'ok' : r && this.checked ? 'no' : ''}"><i>${r && r.ok ? icon('check', 12) : ''}</i><span>${rich(g.t)}${r && this.checked && r.now ? `<small>${rich(r.now)}</small>` : ''}</span></li>`;
-    }).join('')}</ul>` : '');
-    $('.goals', this.guide).innerHTML = list('목표', step.goals, 'goals') + list('풀이 조건', step.rules, 'rules');
-    $('.coach .more', this.guide)?.remove();
-    const react = step.react && this.log.length && step.react(Lesson.look(this.world, this.log), this.log.at(-1));
-    if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
+  /* 할 일(결과)과 지켜야 할 조건(푸는 방법)을 따로 보여주고, 지금 상태를 글로 알려준다.
+   * 할 일은 끝내면 번호가 체크로 바뀌고, 조건은 어겼을 때만 빨갛게 바뀐다. open이 false면 아직 채점하지 않은 독립 실습이다. */
+  drawGoals({ goals, rules, ok }, open = true) {
+    const { story, solo } = this.step;
+    const done = open ? goals.filter((g) => g.ok).length : 0;
+    const left = goals.length - done;
+    const how = !story ? '' : ok ? '모두 해냈어요!'
+      : !open ? '보조 화면 없이 터미널만 보고 풀어 보세요. 다 했다고 생각되면 **정답 확인**을 누르세요.'
+      : rules.some((r) => r.now) ? '지키지 못한 조건이 있어요. 빨간 글씨를 확인해 보세요.'
+      : solo ? `아직 ${left}개가 남았어요. 마저 해낸 다음 **다시 확인**을 누르세요.`
+      : done ? `좋아요. 이제 ${left}개 남았어요.` : '터미널에 명령을 입력해 보세요. 해낸 일은 저절로 체크돼요.';
+    const row = (cls, mark, t, note = '') => `<li class="${cls}"><i>${mark}</i><div>${rich(t)}${note && `<small>${note}</small>`}</div></li>`;
+    const tick = icon('check', 14);
+    const box = $('.goals', this.guide);
+    const was = $$('li', box).map((x) => x.textContent);
+    box.innerHTML = `
+      <header><h2>할 일</h2><em>${goals.length > 1 ? `${goals.length}개 중 ${done}개 완료` : done ? '완료' : ''}</em></header>${how && `<p>${rich(how)}</p>`}
+      <ol>${goals.map((g, i) => (open && g.ok ? row('ok', tick, g.t, '완료했어요') : row(open && solo ? 'bad' : '', i + 1, g.t, !open || !story ? '' : g.now ? `<em>${solo ? '확인 결과' : '지금'}</em>${rich(g.now)}` : '아직 안 했어요'))).join('')}</ol>
+      ${rules.length ? `<h2>지켜야 할 조건</h2><ul>${rules.map((r) => (open && r.now ? row('bad', '!', r.t, rich(r.now)) : r.ok && (ok || (open && solo)) ? row('ok', tick, r.t, '지켰어요') : row('', '', r.t))).join('')}</ul>` : ''}`;
+    $$('li', box).forEach((x, i) => { if (was.length && x.textContent !== was[i]) x.classList.add('new'); }); // 방금 바뀐 줄만 움직인다
   }
   drawHints() {
     const { hints, answer } = this.step;
     $('.hints', this.guide).innerHTML = hints.slice(0, this.hints).map((h) => `<li>${rich(h)}</li>`).join('') + (this.hints > hints.length ? `<li class="sol"><b>풀이 예시</b>${answer.map((a) => `<code>${esc(a)}</code>`).join('')}</li>` : '');
     const b = $('[data-do=hint]', this.guide);
     b.hidden = this.hints > hints.length;
-    $('span', b).textContent = this.hints < hints.length ? `힌트 ${this.hints + 1}/${hints.length}` : '풀이 보기';
+    $('span', b).textContent = this.hints < hints.length ? `힌트 보기 ${this.hints + 1}/${hints.length}` : '풀이 보기';
     $('.hints li:last-child', this.guide)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   drawDone() {
@@ -419,6 +431,12 @@ class Home {
     const total = (id) => COURSES[id].units.flatMap((_, u) => keysOf(id, u));
     const card = (id, cls, title, text, tags) => `<article class="course ${cls}" data-id="${id}"><div class="c-shot"></div><div class="c-text"><h2>${title}</h2><p>${text}</p><ul class="tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>${unitList(id)}<a class="free" href="#/${id}/free">${icon('screen', 15)}자유 실습</a></div></article>`;
     const going = store.last && store.last !== '#/';
+    const ways = [
+      ['c', '개념', '짧은 설명을 읽고 **시연 보기**를 눌러요. 명령이 하는 일을 먼저 눈으로 봐요.', `<span class="main">${icon('play', 14)}시연 보기</span>`],
+      ['g', '따라 하기', '적힌 명령을 터미널에 그대로 입력하고, 나온 결과를 어떻게 읽는지 배워요.', '<code><u>$</u> pwd</code>'],
+      ['m', '미션', '할 일을 보고 명령을 스스로 골라요. 해내면 저절로 체크되고, 막히면 힌트를 봐요.', `<ol><li class="ok"><i>${icon('check', 14)}</i>폴더 만들기</li><li><i>2</i>사진 옮기기</li></ol>`],
+      ['m', '독립 실습', '보조 화면 없이 터미널만 보고 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
+    ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
 
     this.el = el(`<div class="front">
       <header class="hero">
@@ -431,6 +449,8 @@ class Home {
         <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
       <main id="courses">
+        <h2 class="sec">이렇게 배워요</h2>
+        <ol class="ways">${ways}</ol>
         <h2 class="sec">어떤 실습을 할까요?</h2>
         ${card('basic', 'wide', '기초 실습', '터미널이 처음이라면 여기서 시작하세요. 익숙한 Windows 탐색기와 나란히 보면서 1단계부터 7단계까지 차근차근 익혀요.', ['Ubuntu 터미널', 'Windows 탐색기', `${total('basic').length}단계`])}
         <div class="pair">
@@ -499,7 +519,10 @@ document.body.prepend(el(SPRITE));
 addEventListener('hashchange', route);
 let resizing;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => page?.refit(), 150); });
-/* 버튼을 누른 뒤에도 바로 타자를 칠 수 있게, 글자 키를 누르면 터미널로 옮겨 간다. */
-addEventListener('keydown', (e) => { if (page instanceof Lab && document.activeElement === document.body && e.key.length === 1 && !e.ctrlKey && !e.metaKey) page.term.focus(); });
+/* 버튼을 누른 뒤에도 바로 타자를 칠 수 있게, 글자 키를 누르면 터미널로 옮겨 간다. 힌트 같은 버튼에 있을 때 Space는 그 버튼을 누르는 키다. */
+addEventListener('keydown', (e) => {
+  const at = document.activeElement;
+  if (page instanceof Lab && (at === document.body || (at.closest('.guide') && e.key !== ' ')) && e.key.length === 1 && !e.ctrlKey && !e.metaKey) page.term.focus();
+});
 document.fonts.ready.then(() => page?.refit()); // 글꼴이 늦게 도착하면 자리를 다시 계산한다
 route();
