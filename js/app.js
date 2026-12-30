@@ -44,6 +44,9 @@ function promptOf(w) {
   return `<b class="a1 a32">${user}@${host}</b>:<b class="a1 a34">${esc(cwd)}</b>${end}`;
 }
 
+/* 해설이나 그림을 만들다가 오류가 나도 터미널은 멈추지 않게 한다. */
+const safely = (work) => { try { return work(); } catch (e) { console.error(e); return null; } };
+
 /* 파일이나 접속 위치가 달라졌는가. 노드는 바뀔 때마다 새 객체가 되므로 참조만 비교하면 된다. */
 const changed = (p, q) => JSON.stringify(p.tabs) !== JSON.stringify(q.tabs)
   || Object.keys(p.hosts).some((h) => p.hosts[h].fs.nodes.size !== q.hosts[h].fs.nodes.size || [...q.hosts[h].fs.nodes].some(([k, n]) => p.hosts[h].fs.nodes.get(k) !== n));
@@ -149,7 +152,7 @@ class Lab {
   /* ── 명령 실행 ── */
   run(line, io) {
     const res = Shell.run(this.world, line, io);
-    this.say(coach(res));
+    this.say(safely(() => coach(res)));
     if (res.need) return res;
     const before = this.world;
     this.world = res.world;
@@ -157,7 +160,7 @@ class Lab {
     if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line, known: { ...this.known } });
     if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 시작했어요.' });
     this.learn(res);
-    this.play(res);
+    safely(() => this.play(res));
     this.check();
     this.buttons();
     return res;

@@ -171,7 +171,7 @@ class Runner {
 
   pipe(cmds) {
     let stdin = null; // null이면 키보드(터미널)
-    // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳, why 처음 난 오류의 원인
+    // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳, why 처음 난 오류의 원인, help 명령을 실행하지 않고 도움말만 보여줬는가
     const traces = Object.assign([], { a: this.snap() });
     if (!this.depth) this.pipes.push(traces);
     for (const [i, cmd] of cmds.entries()) {
@@ -391,6 +391,8 @@ class Ctx {
       return this.fail(`${this.r.bash === 'bash' ? '' : this.r.bash + ': '}${name}: command not found`, 127);
     }
     if (args[0] === '--help') {
+      if (!this.tty) throw new Sim('도움말은 이 실습에서 따로 적은 글이라 파일이나 다음 명령으로 보낼 수 없어요. `--help`까지만 적어 주세요.');
+      this.t.help = true;
       const none = this.mac && MAC_USAGE[name] && name !== 'grep'; // 맥의 기본 명령에는 대개 --help가 없다
       if (none) this.fail(usage(this, "unrecognized option '--help'").message);
       this.r.out.push({ fd: 'sim', s: helpText(name, this.mac) });

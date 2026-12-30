@@ -890,6 +890,7 @@ const FLOW = ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'];
 function sceneKind(pipe) {
   const t = pipe.at(-1);
   const bad = pipe.find((x) => x.code && x.err);
+  if (t.help) return null;
   if (bad) {
     if (bad.unknown) return 'word';
     if (bad.why?.act?.k === 'deny') return 'deny';

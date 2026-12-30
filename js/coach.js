@@ -251,6 +251,7 @@ function coach(res) {
   const pipe = res.pipes.at(-1);
   if (!pipe) return null;
   const t = pipe.find((x) => x.code && x.err) || pipe.at(-1);
+  if (t.help && !t.code) return say('info', [`\`${t.name}\`의 도움말이에요`, '쓰는 법만 보여줬고 명령은 실행하지 않았어요. 파일과 현재 위치는 그대로예요.']);
   const mac = Shell.host(res.was).os === 'mac' && macCoach(t);
   if (mac) return say(mac[0], mac.slice(1));
   if (t.code && t.err) {

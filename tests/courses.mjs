@@ -142,6 +142,21 @@ export default function testCourses({ app, check }) {
     check(`실패 장면 ${line}`, app.sceneKind(pipe), kind);
   }
 
+  /* 도움말만 봤을 때: 해설이 멈추거나 하지 않은 일을 했다고 말하지 않고, 아무것도 바뀌지 않는다 */
+  for (const start of [free, Lesson.start({ ...COURSES.basic, ...COURSES.basic.free.mac }, COURSES.basic.free, {})]) {
+    const { mac } = Shell.fs(start);
+    for (const name of Object.keys(app.CMDS)) {
+      if (mac && name === 'df') continue;
+      const r = Shell.run(start, `${name} --help`);
+      const c = coach(r);
+      check(`${mac ? '맥 ' : ''}${name} --help 해설`, /도움말이에요$|`--help`가 없어요/.test(c.title) || c.title, true);
+      check(`${mac ? '맥 ' : ''}${name} --help 안내`, r.out.at(-1).fd === 'sim' && r.out.at(-1).s.startsWith(name), true);
+      check(`${mac ? '맥 ' : ''}${name} --help 뒤에도 그대로`, [app.sceneKind(r.pipes[0]), Shell.cwd(r.world) === Shell.cwd(start), Shell.fs(r.world).nodes.size === Shell.fs(start).nodes.size, r.world.tabs[0].stack.length, r.clear, r.closed].join(), ',true,true,1,,');
+    }
+  }
+  check('도움말은 파이프로 보낼 수 없다고 알린다', coach(Shell.run(free, 'ls --help | wc -l')).title, '이 실습에서 다루지 않는 기능이에요');
+  check('cd ""는 제자리', coach(Shell.run(free, 'cd ""')).title, '이동했지만 같은 자리예요');
+
   const basic = (line, no = 2) => coach(Shell.run(Lesson.start(COURSES.basic, COURSES.basic.units[no], COURSES.basic.units[no].steps[0]), line)).title;
   check('해설 cd..', basic('cd..'), '띄어쓰기가 빠졌어요');
   check('해설 LS', basic('LS'), '리눅스 명령은 소문자로 써요');
