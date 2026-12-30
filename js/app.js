@@ -110,7 +110,7 @@ class Lab {
 
     this.el = el(`<div class="lab ${course.env}">
       <header class="bar">
-        <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
+        <a class="home" href="#/" aria-label="${BRAND[0]} 홈으로">${art('penguin', 26, 28)}<b>${BRAND[0]}</b></a>
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
         ${osButton(id)}
@@ -598,7 +598,7 @@ class Home {
     this.el = el(`<div class="front">
       <header class="hero">
         <div class="h-text">
-          <p class="brand">${art('penguin', 34, 37)}<b>${BRAND[0]}</b><span>${BRAND[1]}</span></p>
+          <p class="brand"><a href="#/" aria-label="${BRAND[0]} 홈으로">${art('penguin', 48, 52)}<b>${BRAND[0]}</b></a><span>${BRAND[1]}</span></p>
           <h1>까만 화면 앞에서<br>멈칫했던 당신에게</h1>
           <p>이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요.<br>한 줄씩 같이 극복해봐요.</p>
           <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
@@ -622,6 +622,7 @@ class Home {
     this.motion = new Motion({ end: () => this.next() });
     $('.h-show', this.el).append(this.motion.el);
     this.el.addEventListener('click', (e) => {
+      if (e.target.closest('.brand a') && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } // 이미 홈이니 맨 위로만 간다
       const to = e.target.closest('[data-to]')?.dataset.to;
       if (to) $(`[data-id=${to}]`, this.el).scrollIntoView({ behavior: 'smooth' });
       if (e.target.closest('[data-do=forget]') && confirm('모든 실습의 완료 표시를 지울까요?')) { store.done = {}; store.last = ''; save(); route(); }
