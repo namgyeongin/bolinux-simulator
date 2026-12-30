@@ -2,7 +2,7 @@
 /* 모션그래픽
  * 실행 기록(trace)과 명령 전후의 상태만 읽어서 장면을 만든다. 명령을 다시 실행하지 않는다.
  *
- *   Motion      재생기: 단계 진행, 일시정지, 다시 보기, 원하는 단계로 가기
+ *   Motion      재생기: 단계 진행, 일시정지, 다시 보기, 원하는 단계로 가기, 설명 모두 보기
  *   treeScene   폴더 지도: 경로 찾기, 이동, 복사, 삭제, 이름으로 찾기
  *   flowScene   데이터 흐름: 파일 읽기, 파이프, 리다이렉션
  *   permScene   권한: 바꾸기, 막힌 이유, 읽는 법
@@ -29,25 +29,27 @@ const arc = (A, B, lift, [s0, s1] = [1, 1]) => Array.from({ length: 17 }, (_, i)
 const tokensHtml = (line) => anatomy(line).map(({ raw, kind, note }) => `<span class="tk ${kind}"><code>${esc(raw)}</code><em>${esc(note)}</em></span>`).join('');
 
 class Motion {
-  /* show('a' | 'b')는 탐색기를 명령 전이나 후의 모습으로 맞춘다. end()는 끝까지 재생했을 때 불린다. */
-  constructor({ show = () => {}, end = () => {} } = {}) {
-    Object.assign(this, { show, end, live: new Set(), run: 0 });
+  /* show('a' | 'b')는 탐색기를 명령 전이나 후의 모습으로 맞춘다. end()는 끝까지 재생했을 때 불린다. all이면 설명을 모두 펼쳐 둔다. */
+  constructor({ show = () => {}, end = () => {}, all = false } = {}) {
+    Object.assign(this, { show, end, live: new Set(), run: 0, now: 0 });
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.el = el(`<section class="motion" aria-label="모션그래픽">
       <div class="mo-head"></div>
       <div class="mo-stage"></div>
       <div class="mo-foot">
-        <p class="mo-say" aria-live="polite"></p>
+        <ol class="mo-say" aria-live="polite"></ol>
         <div class="mo-ctl">
           <button class="mo-play" aria-label="일시정지"></button><div class="mo-dots"></div>
           <button class="mo-again" title="명령을 다시 실행하지 않고 움직임만 다시 보여줘요">${icon('reset', 14)}다시 보기</button>
+          <button class="mo-all" data-do="says"><span></span>${icon('down', 13)}</button>
         </div>
       </div>
     </section>`);
     this.stage = $('.mo-stage', this.el);
     $('.mo-play', this.el).addEventListener('click', () => this.toggle());
     $('.mo-again', this.el).addEventListener('click', () => this.start(0));
-    $('.mo-dots', this.el).addEventListener('click', (e) => { if (e.target.dataset.i) this.start(Number(e.target.dataset.i)); });
+    $('.mo-foot', this.el).addEventListener('click', (e) => { const to = e.target.closest('.mo-dots [data-i], .all .mo-say [data-i]'); if (to) this.start(Number(to.dataset.i)); });
+    this.spread(all);
   }
 
   /* job = { line 명령, scenes: [(m, box) => 단계 목록] }. still이면 움직임 없이 끝난 모습만 보여준다. */
@@ -58,20 +60,36 @@ class Motion {
     this.stop();
     this.show('b');
   }
-  refit() { if (this.job && this.stage.clientWidth) this.start(Infinity); }
+  refit(from = Infinity) { if (this.job && this.stage.clientWidth) this.start(from); }
+  /* 설명을 지금 단계 한 줄만 보여줄지, 목록으로 모두 펼칠지 정한다. 무대의 크기가 달라져서 보던 단계부터 다시 그린다. */
+  spread(all) {
+    this.el.classList.toggle('all', all);
+    $('.mo-all', this.el).setAttribute('aria-expanded', all);
+    $('.mo-all span', this.el).textContent = all ? '설명 접기' : '설명 모두 보기';
+    this.refit(this.live.size ? this.now : Infinity);
+  }
 
   async start(from) {
     this.stop();
     const run = this.run;
     this.still = from > 0;
-    this.stage.replaceChildren(this.fx = el('<div class="fx"></div>'));
-    const steps = this.job.scenes.flatMap((scene) => {
-      const box = el('<div class="scene"></div>');
-      this.stage.insertBefore(box, this.fx);
-      return scene(this, box).map((s) => ({ ...s, box }));
-    });
+    const build = () => {
+      this.stage.replaceChildren(this.fx = el('<div class="fx"></div>'));
+      return this.job.scenes.flatMap((scene) => {
+        const box = el('<div class="scene"></div>');
+        this.stage.insertBefore(box, this.fx);
+        const list = scene(this, box);
+        this.shrink($('.flow, .center', box));
+        return list.map((s) => ({ ...s, box }));
+      });
+    };
+    let steps = build();
+    const tall = this.stage.clientHeight;
+    const says = $('.mo-say', this.el);
+    says.innerHTML = steps.map((s, i) => `<li data-i="${i}">${rich(s.say)}</li>`).join('');
     $('.mo-dots', this.el).innerHTML = steps.length > 1 ? steps.map((s, i) => `<button data-i="${i}" aria-label="${i + 1}단계 보기"></button>`).join('') : '';
     this.el.classList.toggle('idle', steps.length < 2);
+    if (this.stage.clientHeight !== tall) steps = build(); // 펼친 설명만큼 무대가 달라졌으면 그 크기에 맞게 다시 놓는다
     this.icon(true);
 
     let shown = false;
@@ -82,8 +100,9 @@ class Motion {
       this.fast = skip || this.calm.matches;
       this.stage.classList.toggle('fast', this.fast);
       for (const box of this.stage.children) if (box !== this.fx) box.classList.toggle('on', box === s.box);
-      $$('.mo-dots button', this.el).forEach((d, k) => { d.className = k < i ? 'past' : k === i ? 'now' : ''; });
-      $('.mo-say', this.el).innerHTML = rich(s.say);
+      this.now = i;
+      for (const x of $$('.mo-foot [data-i]', this.el)) x.className = x.dataset.i < i ? 'past' : Number(x.dataset.i) === i ? 'now' : '';
+      says.scrollTop = says.children[i].offsetTop - says.clientHeight / 2; // 설명이 길어 다 안 들어갈 때도 지금 줄은 보이게
       const doing = s.run?.();
       if (s.commit) commit();
       await doing;
@@ -94,6 +113,13 @@ class Motion {
     commit();
     this.icon(false);
     if (!this.still) this.end();
+  }
+  /* 위아래로 쌓은 장면이 무대보다 길면 잘리지 않게 통째로 줄인다. */
+  shrink(pile) {
+    if (!pile) return;
+    const { firstElementChild: top, lastElementChild: end } = pile;
+    const tall = end.offsetTop + end.offsetHeight - top.offsetTop;
+    if (tall > pile.clientHeight) pile.style.transform = `scale(${pile.clientHeight / tall})`;
   }
 
   stop() {

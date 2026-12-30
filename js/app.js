@@ -6,7 +6,7 @@
  * 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
 const recall = (box) => { try { return JSON.parse(window[box].getItem('linux-cli-lab')) || {}; } catch { return {}; } };
 const keep = (box, data) => { try { window[box].setItem('linux-cli-lab', JSON.stringify(data)); } catch { /* 저장소를 쓸 수 없음 */ } };
-const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...recall('localStorage') };
+const store = { done: {}, motion: true, gui: true, guide: true, says: false, size: {}, last: '', ...recall('localStorage') };
 const save = () => keep('localStorage', store);
 
 /* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
@@ -80,7 +80,7 @@ class Lab {
     </div>`);
     this.guide = $('.guide', this.el);
     this.desk = $('.desk', this.el); // 터미널 창과 그 아래의 해설
-    this.motion = new Motion({ show: (which) => this.show(which) });
+    this.motion = new Motion({ show: (which) => this.show(which), all: store.says });
     this.win = course.env === 'ubuntu' ? new WinExplorer() : null;
     this.el.append(...[this.motion.el, this.win?.el, cutEl('g', '해설과 터미널'), cutEl('o', '터미널과 보조 화면'), this.win && cutEl('t', '터미널과 탐색기', true)].filter(Boolean));
     this.size = store.size[course.env] ||= {};
@@ -315,6 +315,7 @@ class Lab {
       undo: () => this.undo(),
       reset: () => { this.el.classList.remove('passed'); this.begin(); },
       demo: () => { this.term.focus(); this.term.demo(this.step.demo); },
+      says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
       check: () => this.check(true),
       hint: () => { this.hints++; this.drawHints(); },
       answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
