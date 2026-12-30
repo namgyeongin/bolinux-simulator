@@ -15,21 +15,22 @@ const SYSTEM = (host, os) => (os.mac ? {
   root: D({}, { mode: 0o700 }), run: {}, sbin: {}, srv: {}, sys: {}, tmp: D({}, { mode: 0o1777 }), usr: { bin: {}, lib: {}, share: {} }, var: { log: {}, tmp: {} },
 });
 
-/* 실습용 로그. 같은 인수면 늘 같은 내용이 나온다. marks는 { 줄 번호: '내용' } */
+/* 로그에 적는 시각: 2026-01-02 03:04:05 */
+const stamp = (d) => `${[d.getFullYear(), d.getMonth() + 1, d.getDate()].map(two).join('-')} ${[d.getHours(), d.getMinutes(), d.getSeconds()].map(two).join(':')}`;
+const OPENED = Date.now();
+
+/* 실습용 로그. 마지막 줄이 앱을 연 시각이고, 같은 인수면 늘 같은 내용이 나온다. marks는 { 줄 번호: '내용' } */
 function makeLog(count, marks = {}) {
-  const now = new Date();
-  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(two).join('-');
   const pages = ['/', '/login', '/cart', '/items/1024', '/items/88', '/orders', '/api/user', '/static/app.js'];
   let seed = 7;
   const pick = (n) => (seed = (seed * 16807) % 2147483647) % n;
-  let sec = 3600;
-  let text = '';
+  let sec = 0;
+  const rows = [];
   for (let i = 1; i <= count; i++) {
     sec += 1 + pick(5);
-    const time = [sec / 3600 % 24, sec / 60 % 60, sec % 60].map((n) => two(Math.floor(n))).join(':');
-    text += `${day} ${time} ${marks[i] || `INFO  GET ${pages[pick(pages.length)]} 200 ${12 + pick(90)}ms`}\n`;
+    rows.push([sec, marks[i] || `INFO  GET ${pages[pick(pages.length)]} 200 ${12 + pick(90)}ms`]);
   }
-  return text;
+  return rows.map(([at, text]) => `${stamp(new Date(OPENED - (sec - at) * 1000))} ${text}\n`).join('');
 }
 
 /* 미션에서 '지금 어떤 상태인지' 알려 주는 말 */

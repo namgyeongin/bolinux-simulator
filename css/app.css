@@ -142,7 +142,8 @@ code u { text-decoration: none; white-space: nowrap; }
 .g-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 22px; }
 .g-scroll + * { position: relative; box-shadow: 0 -9px 14px -11px #1d1b2652; } /* 아래에 글이 더 있다는 표시 */
 .read > p:first-child { margin-top: 10px; }
-.unread { display: none; }
+.unread, .to-term { display: none; }
+.free .here { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: #f1f0f6; font-size: 13.5px; }
 .g-scroll .g-kind { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--k); }
 .g-scroll .g-kind b { padding: 0 7px; border-radius: 6px; background: var(--k); color: #fff; line-height: 1.65; font-variant-numeric: tabular-nums; }
 .fold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; margin: 0 -6px 0 auto; border-radius: 7px; font-size: 12.5px; color: var(--ink3); }
@@ -382,7 +383,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
 }
 /* 위쪽 막대가 한 줄에 들어가게 */
 @media (min-width: 1121px) and (max-width: 1439px) { .bar { gap: 9px; } .bar :is(.sim, .views) .i { display: none; } .steps { gap: 2px; } .steps a { width: 24px; height: 24px; } }
-@media (min-width: 1121px) and (max-width: 1279px) { .bar { gap: 7px; padding: 0 10px; } .bar .os-now { padding: 0 9px; font-size: 13px; } .steps { gap: 1px; } .steps b { display: none; } .steps a { width: 21px; height: 21px; font-size: 11.5px; } .bar :is(.sim, .views) button { padding-inline: 8px; } }
+@media (min-width: 1121px) and (max-width: 1279px) { .bar { gap: 7px; padding: 0 10px; } .bar .os-now { padding: 0 9px; font-size: 13px; } .steps { gap: 1px; } .steps b { display: none; } .steps a { width: 24px; height: 24px; } .bar :is(.sim, .views) button { padding-inline: 8px; } }
 @media (max-width: 1120px) {
   .big { display: none !important; }
   .lab { --g: 304px !important; } .lab > .cut { display: none; }
@@ -401,6 +402,7 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .bar { order: -1; } .desk { order: 1; } .motion, .win { order: 3; } .g-nav { order: 4; } .passed .g-nav { order: 2; }
   .g-scroll, .g-nav { background: #fff; border: 0; border-radius: 16px; box-shadow: var(--shadow); } .g-scroll { flex: none; padding: 14px 16px 16px; } .g-nav { padding: 10px !important; }
   .acts { padding: 0; border: 0; } .acts > * { box-shadow: var(--shadow); } .acts [data-do=hint] { background: #fff; }
+  .to-term { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 8px; background: #f1f0f6; font-size: 13px; font-weight: 600; color: var(--ink2); }
   .unread { display: flex; align-items: center; gap: 5px; margin: -6px 0 10px; padding: 5px 11px; border-radius: 9px; background: #f1f0f6; font-size: 13.5px; font-weight: 600; color: var(--ink2); } .open .unread .i { rotate: 180deg; }
   .g-scroll:not(.open) .read { display: none; } .guide h1 { margin-bottom: 12px; font-size: 19px; }
   .desk .os { height: 440px; }
@@ -412,6 +414,6 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .road { grid-auto-flow: row; gap: 6px; } .road li + li::before { left: 31px; right: auto; top: -14px; height: 20px; border: 0; border-left: 3px dotted #bdb7cc; }
   .road button { grid-template-columns: auto 1fr; justify-items: start; gap: 0 16px; padding: 6px; text-align: left; } .road i { grid-row: span 2; margin: 3px; } .road b { align-self: end; } .play { padding: 24px 20px; } .play ul { grid-template-columns: 1fr; }
   /* 눌러도 반응하지 않는 꾸밈은 빼고 그 자리를 글과 목록에 준다 */
-  .lab :is(.u-top, .u-btn, .u-rnd, .k-top, .w-ctl, .w-plus, .w-find, .c-menu, .c-ctl, .c-act, .m-ctl, .m-menu, .m-tools, .m-strip, .m-icons, .m-follow) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .cut { display: none; }
+  .lab :is(.u-top, .u-btn, .u-rnd, .k-top, .w-ctl, .w-plus, .w-find, .c-menu, .c-ctl, .c-act, .m-ctl, .m-menu, .m-tools, .m-strip, .m-icons, .m-follow, .m-hello) { display: none; } .lab :is(.c-side, .m-side) { width: 124px; } .cut { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

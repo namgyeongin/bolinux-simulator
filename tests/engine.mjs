@@ -3,7 +3,7 @@
 // 버전마다 다른 줄은 coreutils의 NEWS와 검증 보고서의 실측(우분투 24.04, RHEL 9)을 따랐다.
 
 export default function testEngine({ app, check, run }) {
-  const { DISTROS, Fs, Lesson, Shell, coach, courseOn } = app;
+  const { CMDS, CMD_GROUPS, DISTROS, Fs, Lesson, Shell, coach, courseOn } = app;
   /* 실측할 때와 같은 폴더에서 시작한다. report.txt가 memo.txt보다 새것이다. */
   function start(os) {
     const course = courseOn('basic', os);
@@ -252,6 +252,16 @@ export default function testEngine({ app, check, run }) {
   const limited = (os, line) => !!run(start(os), line).sim;
   check('있는 버전에서는 뜻을 알려 준다', [limited('ubuntu24', 'ls --zero'), limited('debian13', 'wc --total=never memo.txt'), limited('ubuntu24', 'grep -u a memo.txt'), limited('rhel9', 'sh -k a.sh'), limited('debian13', 'less --wordwrap memo.txt')].join(), 'true,true,true,true,true');
   check('다른 버전에만 있는 옵션이라고 알려 준다', coach(run(start('rhel9'), 'ls --zero')).title, '이 환경에는 없는 옵션이에요');
+
+  /* ── 해설이 실제 결과와 맞는가: [입력, 해설에 있어야 할 글] ── */
+  for (const [line, want] of [
+    ['mkdir -p docs', /이미 있는 폴더예요/], ['mkdir -p docs new', /\/new` 폴더가 생겼어요/], ['history 0', /기록은 그대로/], ['history -c', /기록을 지웠어요/],
+    ['echo -n abc > n.txt; wc -l n.txt', /줄바꿈 없이 끝난/], ['wc -l memo.txt', /줄 수예요\.$/], ['cat', /Ctrl\+D/],
+    ['grep -A 1 blah memo.txt', /`blah`와 맞는 줄이 없어서/], ['grep original memo.txt', /`-i`/], ['grep -w orig memo.txt', /`orig`와 맞는 줄이 없어서/], ['grep -m 0 ORIG memo.txt', /`ORIG`와 맞는 줄이/],
+    ['echo a | grep -v -c a', /`-v`로 빼고 나니 `0`/], ['touch e; grep a e', /들어온 줄이 하나도 없어서/], ['tail -f memo.txt | grep nope', /지켜보고 있어요.*맞는 줄만/],
+  ]) { const said = Object.values(coach(run(start('ubuntu24'), line))).join(' | '); check(`해설 · ${line}`, want.test(said) || said, true); }
+  check('지켜보면서 거를 때 끝이 있어야 하는 옵션은 제한한다', ['-c', '-m1', '-l', '--quiet', '-n', '-iA1'].map((o) => limited('ubuntu24', `tail -f memo.txt | grep ${o} O`)).join(), 'true,true,true,true,false,false');
+  check('안내판에 빠진 명령이 없다', Object.values(CMD_GROUPS).flat().sort().join(), Object.keys(CMDS).sort().join());
 
   check('특수 권한은 제한이라고 알린다', ['chmod 4755 a', 'chmod u+s a', 'chmod g+w,+t a', 'mkdir -m 1777 a'].map((line) => !!run(start('rhel9'), line).sim).join(), 'true,true,true,true');
 }

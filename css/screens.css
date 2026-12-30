@@ -20,6 +20,9 @@
 .pager { position: absolute; inset: 0; padding: 8px 10px; background: var(--tbg); display: flex; flex-direction: column; outline: 0; cursor: default; }
 .pager pre { flex: 1; min-height: 0; overflow: hidden; font: inherit; }
 .pager em { background: var(--tfg); color: var(--tbg); }
+/* 키보드에 Ctrl이 없는 화면에서만 보이는 단추. 출력이 길어도 터미널 아래쪽에 붙어 있다 */
+.keys { display: none; position: sticky; bottom: 0; gap: 8px; margin-top: 8px; } .keys button { flex: 1; height: 40px; border-radius: 10px; background: #fff; color: #1d1b26; font: 600 14px var(--sans); box-shadow: 0 2px 8px #0006; }
+@media (max-width: 760px), (pointer: coarse) { .keys:not(:empty) { display: flex; } }
 
 /* ── Ubuntu 바탕화면 ── */
 

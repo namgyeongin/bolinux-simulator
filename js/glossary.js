@@ -22,7 +22,7 @@ const SIGN = {
   '..': '점 두 개예요. **한 단계 위 폴더**를 뜻해요.',
   './': '‘지금 있는 폴더 안의’라는 뜻이에요.',
   '../': '‘한 단계 위 폴더 안의’라는 뜻이에요.',
-  '*': '별표(와일드카드)예요. 어떤 글자든 몇 개든 들어맞아요. `*.txt`는 `.txt`로 끝나는 모든 이름이에요.',
+  '*': '별표(와일드카드)예요. 어떤 글자든 몇 개든 들어맞아요. `*.txt`는 `.txt`로 끝나는 이름이에요. `.`으로 시작하는 숨김 파일은 빼고 골라요.',
   '?': '물음표(와일드카드)예요. 어떤 글자든 딱 하나 들어맞아요.',
   '|': '파이프예요. 앞 명령의 출력을 화면 대신 **뒤 명령으로** 보내요.',
   '>': '출력을 화면 대신 **파일에 새로** 써요. 그 파일에 원래 있던 내용은 사라져요.',
@@ -305,15 +305,20 @@ function pickWords(pieces, text, from, to, isOut) {
 
 /* ── 폴더나 파일을 눌렀을 때 쓸 수 있는 명령 ─────────────── */
 
+/* 지금 폴더 안의 이름. -로 시작하면 옵션으로 읽히지 않게 앞에 ./를 붙인다. */
+const nearName = (name) => quoteName(name.replace(/^-/, './-'));
+
 /* 지금 위치에서 그곳을 가리키는 가장 짧고 알기 쉬운 경로 */
 function shortPath(path, cwd, home) {
   if (path === cwd) return '.';
   if (path === '/' || path === home) return path === '/' ? '/' : '~';
   const under = (dir) => path.startsWith(dir === '/' ? '/' : dir + '/') && path.slice(dir === '/' ? 1 : dir.length + 1);
-  if (cwd !== '/' && under(cwd)) return quoteName(under(cwd).replace(/^-/, './-')); // -로 시작하는 이름은 옵션으로 읽히지 않게
+  if (cwd !== '/' && under(cwd)) return nearName(under(cwd));
   if (path === upOf(cwd)) return '..';
   return under(home) ? '~/' + quoteName(under(home)) : quoteName(path);
 }
+
+const HELD = (up, n) => `\`${up}\`는 누구나 쓸 수 있지만 남의 것은 지우지 못하게 막아 둔 폴더예요. 이름을 바꾸거나 지우는 일은 소유자(\`${n.own}\`)만 할 수 있어요.`;
 
 /* → { name, path, dir, about, ways: [{ label, cmd, pick 바꿔 적을 글자, warn 되돌릴 수 없는 일인가 }], tip } */
 function waysFor(world, path) {
@@ -326,8 +331,9 @@ function waysFor(world, path) {
   const at = (p) => shortPath(p, cwd, home);
   const to = at(path);
   const up = upOf(path);
-  const beside = (name) => (up === cwd ? quoteName(name) : /^~/.test(at(up)) ? `${at(up)}/${quoteName(name)}` : quoteName(joinOf(up === upOf(cwd) ? '..' : cwd !== '/' && up.startsWith(cwd + '/') ? up.slice(cwd.length + 1) : up, name)));
-  const mine = path !== '/' && can(fs.at(up), who, 2) && can(fs.at(up), who, 1); // 이름을 바꾸거나 지우려면 들어 있는 폴더에 쓸 수 있어야 한다
+  const beside = (name) => (up === cwd ? nearName(name) : /^~/.test(at(up)) ? `${at(up)}/${quoteName(name)}` : nearName(joinOf(up === upOf(cwd) ? '..' : cwd !== '/' && up.startsWith(cwd + '/') ? up.slice(cwd.length + 1) : up, name)));
+  const mine = path !== '/' && can(fs.at(up), who, 2) && can(fs.at(up), who, 1); // 새로 만들거나 이름을 바꾸거나 지우려면 들어 있는 폴더에 쓸 수 있어야 한다
+  const held = mine && stuck({ fs, who }, n); // /tmp처럼 남의 것은 지울 수 없는 폴더 안에 있는가
   /* 폴더를 통째로 다루려면 안쪽 폴더와 파일의 권한도 필요하다. */
   const readable = (k) => can(k, who, 4) && (!k.dir || (can(k, who, 1) && fs.list(k).every(readable)));
   const erasable = (k) => !k.dir || !k.kids.size || (can(k, who, 4) && can(k, who, 2) && can(k, who, 1) && fs.list(k).every(erasable));
@@ -350,9 +356,9 @@ function waysFor(world, path) {
     if (can(n, who, 4)) add('이동하지 않고 안을 보기', `ls ${to}`);
     if (mine && !sits) {
       if (readable(n)) add('통째로 복사하기', `cp -r ${to} ${beside(`${n.name}-copy`)}`);
-      add('이름 바꾸기', `mv ${to} ${beside('새이름')}`, { pick: '새이름' });
-      if (erasable(n)) add('안의 것까지 모두 지우기', `rm -r ${to}`, { warn: true });
-      else tip = '안에 지금 계정으로 지울 수 없는 것이 있어서 통째로 지울 수는 없어요.';
+      if (!held) add('이름 바꾸기', `mv ${to} ${beside('새이름')}`, { pick: '새이름' });
+      if (!held && erasable(n)) add('안의 것까지 모두 지우기', `rm -r ${to}`, { warn: true });
+      tip = held ? HELD(up, n) : erasable(n) ? '' : '안에 지금 계정으로 지울 수 없는 것이 있어서 통째로 지울 수는 없어요.';
     } else if (!sits) tip = `이 폴더는 \`${up}\` 안에 쓸 권한이 있는 계정만 옮기거나 지울 수 있어요.`;
     if (!can(n, who, 1)) tip = `이 폴더의 소유자는 \`${n.own}\`예요. 지금 계정에는 들어갈 권한이 없어요.`;
   } else {
@@ -370,10 +376,11 @@ function waysFor(world, path) {
     if (ext === '.sh' && can(n, who, 4)) add('실행하기', can(n, who, 1) ? (/^[./~]/.test(to) ? to : `./${to}`) : `bash ${to}`);
     if (mine) {
       if (can(n, who, 4)) add('복사하기', `cp ${to} ${beside(`${stem}-copy${ext}`)}`);
-      add('이름 바꾸기', `mv ${to} ${beside(`새이름${ext}`)}`, { pick: '새이름' });
-      const room = fs.list(fs.at(cwd)).find((d) => d.dir && d.name[0] !== '.' && !SYS_DIRS.includes(d.name) && joinOf(cwd, d.name) !== up && can(d, who, 2) && can(d, who, 1) && !d.kids.has(n.name));
-      if (room) add('다른 폴더로 옮기기', `mv ${to} ${quoteName(room.name)}/`, { pick: quoteName(room.name) });
-      add('지우기', `rm ${to}`, { warn: true });
+      if (held) tip = HELD(up, n);
+      else add('이름 바꾸기', `mv ${to} ${beside(`새이름${ext}`)}`, { pick: '새이름' });
+      const room = !held && fs.list(fs.at(cwd)).find((d) => d.dir && d.name[0] !== '.' && !SYS_DIRS.includes(d.name) && joinOf(cwd, d.name) !== up && can(d, who, 2) && can(d, who, 1) && !d.kids.has(n.name));
+      if (room) add('다른 폴더로 옮기기', `mv ${to} ${nearName(room.name)}/`, { pick: nearName(room.name) });
+      if (!held) add('지우기', `rm ${to}`, { warn: true });
     }
   }
   const about = path === cwd ? '지금 이 폴더 안에 있어요.' : n.dir ? `폴더예요. 안에 ${n.kids.size ? `${n.kids.size}개가 있어요.` : '아무것도 없어요.'}` : `파일이에요. 크기는 ${human(fs.size(n))}${fs.size(n) < 1024 ? '바이트' : 'B'}예요.`;

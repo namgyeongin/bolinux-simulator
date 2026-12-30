@@ -152,6 +152,9 @@ const quote = (paths) => paths.map((p) => `\`${p}\``).join(', ');
 /* wc가 출력한 숫자들의 이름 */
 const countsOf = (t) => t.kinds.map((k) => ({ l: '줄 수', w: '단어 수', m: '글자 수', c: '바이트 수', L: '가장 긴 줄의 길이' })[k]).join(', ');
 
+/* wc -l은 줄이 아니라 줄 끝의 줄바꿈을 센다. */
+const OPEN_END = '`wc`는 줄 끝의 줄바꿈을 세기 때문에, 줄바꿈 없이 끝난 마지막 줄은 줄 수에 들어가지 않아요.';
+
 /* -n이나 -i로 덮어쓰지 않았을 때, 지우지 않겠다고 답했을 때 */
 const SAME = ['바뀐 것이 없어요', '파일과 폴더가 모두 그대로 있어요.'];
 
@@ -187,7 +190,7 @@ function success(t, pipe) {
       const away = lists.some((a) => a.path !== cwd);
       return ['목록만 보여줬어요', `${away ? `${quote([...new Set(lists.map((a) => a.path))])}의 내용을 봤지만, ` : ''}현재 위치는 그대로 \`${cwd}\`예요.${lists.some((a) => a.all) ? ' 이름이 `.`으로 시작하는 항목은 평소에 숨겨져 있어요.' : ''}`];
     }
-    case 'mkdir': return ['새 폴더를 만들었어요', `${quote(acts('new').map((a) => a.path))} 폴더가 생겼어요. ${quiet}`];
+    case 'mkdir': return !act('new') ? ['이미 있는 폴더예요', '`-p`를 붙이면 이미 있는 폴더는 오류 없이 그대로 두고 넘어가요. 바뀐 것은 없어요.'] : ['새 폴더를 만들었어요', `${quote(acts('new').map((a) => a.path))} 폴더가 생겼어요. ${quiet}`];
     case 'touch': return !act('new') && !act('touch') ? ['없는 파일이라 만들지 않았어요', '`-c`를 붙이면 이미 있는 파일의 시각만 바꾸고, 없는 파일은 새로 만들지 않아요.'] : act('new') ? ['빈 파일을 만들었어요', `${quote(acts('new').map((a) => a.path))} 파일이 생겼어요. ${quiet}`] : ['수정 시각만 바뀌었어요', '이미 있는 파일이라 내용은 그대로 두고 시각만 지금으로 바꿨어요.'];
     case 'cp': {
       const [m, ...more] = acts('copy');
@@ -219,7 +222,7 @@ function success(t, pipe) {
         : [`찾는 글자가 ${how === 'v' ? '없는' : '있는'} 줄만 출력했어요`, `${some} 남았어요. 원본 파일은 바뀌지 않았어요.`];
     }
     case 'find': return act('find').hits.length ? ['조건에 맞는 것을 찾았어요', `하위 폴더까지 ${act('find').seen.length}곳을 살펴보고 ${act('find').hits.length}개를 찾았어요. 이름을 찾은 것이라 파일 내용은 열어 보지 않았어요.`] : ['맞는 것이 없어요', '끝까지 찾아봤지만 조건에 맞는 이름이 없어요. 시작 폴더와 이름을 다시 확인해 보세요.'];
-    case 'wc': return ['개수를 셌어요', `${t.kinds.length > 1 ? '앞에서부터' : '앞의 숫자가'} ${countsOf(t)}예요.`];
+    case 'wc': return ['개수를 셌어요', `${t.kinds.length > 1 ? '앞에서부터' : '앞의 숫자가'} ${countsOf(t)}예요.${t.open && t.kinds.includes('l') ? ` ${OPEN_END}` : ''}`];
     case 'sort': return ['순서대로 늘어놓았어요', '정렬한 결과만 보여줬어요. 원본 파일의 순서는 그대로예요.'];
     case 'chmod': {
       const [m, ...more] = acts('mode');
@@ -242,7 +245,8 @@ function success(t, pipe) {
     case 'clear': return ['화면을 지웠어요', '글자만 지웠어요. 파일과 현재 위치는 그대로예요.'];
     case 'echo': return ['글자를 그대로 출력했어요', '`>`나 `>>`를 붙이면 화면 대신 파일에 저장할 수 있어요.'];
     case 'less': return ['한 화면씩 보고 있어요', 'Space로 다음 화면, b로 이전 화면으로 가요. q를 누르면 터미널로 돌아와요.'];
-    case 'history': if (!t.out) return ['명령 기록을 지웠어요', '방향키 ↑를 눌러도 이전 명령이 나오지 않아요. 파일과 폴더는 그대로예요.'];
+    case 'history': if (/^-\w*c/.test(t.argv[1])) return ['명령 기록을 지웠어요', '방향키 ↑를 눌러도 이전 명령이 나오지 않아요. 파일과 폴더는 그대로예요.'];
+      if (!t.out) return ['최근 0개를 보여달라고 했어요', '`history` 뒤의 숫자는 볼 개수예요. `0`을 적어서 출력이 없을 뿐, 기록은 그대로 남아 있어요.'];
       return ['입력했던 명령이에요', '방향키 ↑를 누르면 최근 명령부터 다시 불러올 수 있어요.'];
     default: return t.name.includes('/') || ['bash', 'sh'].includes(t.name) ? ['스크립트를 실행했어요', '파일에 적힌 명령이 위에서부터 차례로 실행됐어요.'] : null;
   }
@@ -272,7 +276,7 @@ function coach(res) {
   if (res.need === 'more') return say('info', ['아직 문장이 끝나지 않았어요', '따옴표가 닫히지 않았거나 `|` 뒤가 비어 있어서 셸이 다음 줄을 기다려요. 이어서 입력하거나 Ctrl+C로 취소하세요.']);
   if (res.need === 'ask' && /^zsh/.test(res.out.at(-1).s)) return say('info', ['정말 모두 지울지 물어보고 있어요', '맥의 셸(zsh)은 `*`로 한꺼번에 지울 때 한 번 더 물어봐요. 리눅스는 묻지 않고 바로 지워요. 그대로 두려면 `n`을 입력하세요.']);
   if (res.need === 'ask') return say('info', ['정말 할지 물어보고 있어요', '`y`를 입력하면 실행하고, `n`을 입력하면 그대로 둬요.']);
-  if (res.need === 'stdin') return say('info', ['키보드 입력을 기다리고 있어요', '읽을 파일을 적지 않아서 직접 입력하기를 기다려요. 멈춘 게 아니에요. Ctrl+C를 누르면 빠져나올 수 있어요.']);
+  if (res.need === 'stdin') return say('info', ['키보드 입력을 기다리고 있어요', '읽을 파일을 적지 않아서 직접 입력하기를 기다려요. 멈춘 게 아니에요. 다 적었으면 새 줄에서 Ctrl+D로 입력을 끝내고, 그만두려면 Ctrl+C를 누르세요.']);
   if (res.syntax) return say('bad', ['문장을 읽지 못했어요', '기호 앞뒤에 빠진 것이 없는지 확인해 보세요. `|`와 `>` 뒤에는 꼭 무언가가 와야 해요.']);
   if (res.sim) return say('info', ['이 실습에서 다루지 않는 기능이에요', res.sim]);
   const pipe = res.pipes.at(-1);
@@ -285,14 +289,16 @@ function coach(res) {
     const [title, text] = failure(t, pipe, osOf(Shell.host(res.was)));
     return say('bad', [title, text.trimEnd() + errWent(t)]);
   }
+  if (res.follow) return say('info', ['새 기록을 지켜보고 있어요', `${res.follow.then ? '새 줄이 쌓일 때마다 똑같이 걸러서, 맞는 줄만 이어서 보여줘요. 맞는 줄이 없으면 조용히 기다려요.' : '새 줄이 쌓일 때마다 이어서 보여줘요.'} 충분히 봤으면 Ctrl+C로 멈추세요. 보는 것만 멈추고 서비스에는 영향을 주지 않아요. 새 줄은 연습용 예시라서 파일에는 남지 않아요.`]);
   if (t.name === 'grep' && t.code === 1) {
-    const { lines, how } = t.acts.find((a) => a.k === 'lines') || { lines: [] };
-    const word = t.argv.slice(1).find((a) => a[0] !== '-') || '';
-    if (how === 'v') return say('info', ['남은 줄이 없어요', `모든 줄에 ${josa(word, '이', '가')} 들어 있어서 출력할 줄이 없어요. 오류는 아니에요.`]);
-    const other = lines.some((l) => l.toLowerCase().includes(word.toLowerCase()));
-    return say('info', ['맞는 줄이 없어요', other ? '대소문자가 다른 줄은 있어요. `-i`를 붙이면 대소문자를 무시하고 찾아요.' : `${josa(word, '이', '가')} 들어 있는 줄이 없어서 ${how === 'c' ? '`0`이 나왔어요' : '출력도 없어요'}. 오류는 아니에요.`]);
+    const { lines, how, not, re, any } = t.acts.find((a) => a.k === 'lines') || { lines: [] };
+    const none = how === 'c' ? '`0`이 나왔어요' : '출력도 없어요';
+    if (!lines.length) return say('info', ['살펴볼 내용이 없어요', `들어온 줄이 하나도 없어서 ${none}. 오류는 아니에요.`]);
+    if (not) return say('info', ['남은 줄이 없어요', `모든 줄이 ${josa(t.word, '과', '와')} 맞아서, \`-v\`로 빼고 나니 ${how === 'c' ? none : '출력할 줄이 없어요'}. 오류는 아니에요.`]);
+    const has = (x) => x && lines.some((l) => l.search(x) >= 0);
+    const other = !has(re) && has(any); // 다른 조건은 그대로 두고 대소문자만 무시하면 찾는가
+    return say('info', ['맞는 줄이 없어요', other ? '대소문자가 다른 줄은 있어요. `-i`를 붙이면 대소문자를 무시하고 찾아요.' : `${josa(t.word, '과', '와')} 맞는 줄이 없어서 ${none}. 오류는 아니에요.`]);
   }
-  if (res.follow) return say('info', ['새 기록을 지켜보고 있어요', '새 줄이 쌓일 때마다 이어서 보여줘요. 충분히 봤으면 Ctrl+C로 멈추세요. 보는 것만 멈추고 서비스에는 영향을 주지 않아요.']);
   const done = success(t, pipe);
   if (done && /There is no .* option/.test(t.err)) done[1] += ' 모르는 옵션은 알리기만 하고 파일은 그대로 보여줬어요.';
   const hollow = pipe.find((x) => x.hollow)?.hollow;

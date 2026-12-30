@@ -15,6 +15,7 @@ const save = () => keep('localStorage', store);
 const BRAND = ['보리눅스', '눈으로 보는 리눅스 시뮬레이터'];
 const GUI_LABEL = { linux: 'Windows 화면', mac: 'Finder 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
 const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
+const DONE = ', 완료'; // 색으로만 알리지 않게 단계 번호의 이름에 붙인다
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
 /* 단계 번호: 7단원의 두 번째 단계는 7-2. 종합 미션처럼 번호가 없는 단원은 이름을 그대로 쓴다. */
 const noOf = ({ no }, s) => (/^\d/.test(no) ? `${Number(no)}-${s + 1}` : no);
@@ -74,7 +75,7 @@ function osMenu(root, id, note) {
   const { name: course, os } = COURSES[id];
   const btn = $(`[popovertarget=oses-${id}]`, root);
   const row = (badge, name, about) => `<span class="k-badge">${badge}</span><span><b>${name}</b><em>${about}</em></span>`;
-  const pick = (to, label) => `<button data-os="${to}" aria-pressed="${(store.os[id] || '') === to}">${label}</button>`;
+  const pick = (to, label, full = '') => `<button data-os="${to}" ${full && `aria-label="${full}"`} aria-pressed="${(store.os[id] || '') === to}">${label}</button>`;
   const box = root.appendChild(el(`<div class="menu oses" id="oses-${id}" popover></div>`));
   box.addEventListener('beforetoggle', (e) => {
     btn.classList.toggle('open', e.newState === 'open');
@@ -84,7 +85,7 @@ function osMenu(root, id, note) {
     box.style.cssText = `--x:${r.left}px;${below ? `--y:${r.bottom + 7}px` : `--y:${innerHeight - r.top + 7}px;top:auto;bottom:var(--y)`}`;
     box.innerHTML = `<p><b>실습 환경 고르기</b><span>${course}에만 적용돼요</span></p>
       ${pick('', row(icon('check', 16), '추천 환경', `${DISTROS[os].best} ${DISTROS[os].name}로 열어요.`))}
-      <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`)).join('')}</div></li>`).join('')}</ul>
+      <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`, v.name + (v.end ? ', 지원 끝남' : ''))).join('')}</div></li>`).join('')}</ul>
       <p class="fine">${note}</p>`;
   });
   box.addEventListener('click', (e) => {
@@ -113,7 +114,7 @@ class Lab {
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
         ${osButton(id)}
-        <nav class="steps" aria-label="단계">${u < 0 ? '' : `<b>${s + 1} / ${unit.steps.length}단계</b>` + unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}">${i + 1}</a>`).join('')}</nav>
+        <nav class="steps" aria-label="단계">${u < 0 ? '' : `<b>${s + 1} / ${unit.steps.length}단계</b>` + unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}${store.done[`${id}/${u + 1}/${i + 1}`] ? DONE : ''}" ${i === s ? 'aria-current="step"' : ''}>${i + 1}</a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
         <div class="views" role="group" aria-label="보조 화면"><button class="big" data-do="big" title="보조 화면을 잠깐 접고 터미널을 넓게 봐요. 한 번 더 누르면 돌아와요.">${icon('max')}터미널 크게</button><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['linux', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
@@ -136,6 +137,7 @@ class Lab {
       done: (mouse) => { save(); if (mouse) this.term.focus(); },
     });
     this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-p]')) { e.preventDefault(); this.ask(e, true); } }); // 같은 Enter가 말풍선의 첫 단추까지 누르지 않게
     this.menu();
     osMenu(this.el, id, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.');
   }
@@ -199,6 +201,7 @@ class Lab {
     if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line });
     if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 시작했어요.' });
     this.drawKnown();
+    this.drawFree();
     safely(() => this.play(res));
     this.check();
     this.buttons();
@@ -248,6 +251,7 @@ class Lab {
     this.shot = { a: now, b: now, acts: [], name: '' };
     this.motion.load({ scenes: [(m, box) => hostScene(m, box, this.net(this.world))] }, true);
     this.drawKnown();
+    this.drawFree();
     if (!this.step.free && !this.step.solo && !this.passed) this.drawGoals(Lesson.judge(this.step, this.world, this.log)); // 할 일의 체크도 지금 보고 있는 서버에 맞춘다
     this.term.refit();
     this.term.focus();
@@ -279,8 +283,20 @@ class Lab {
     this.say(null);
     this.rest(last.log ? '하던 작업을 되살렸어요.' : '마지막 명령을 실행하기 전 상태로 돌아왔어요.');
     this.drawKnown();
-    this.check();
+    this.drawFree();
+    this.unpass();
     this.term.focus();
+  }
+  /* 되돌린 뒤에는 이번에 해낸 것을 지금 상태로 다시 확인한다. 독립 실습은 [정답 확인]을 다시 누르게 한다. 진행 기록(위쪽의 초록 번호)은 그대로 남는다. */
+  unpass() {
+    const { step } = this;
+    this.passed = false;
+    this.el.classList.remove('passed');
+    if (step.free) return;
+    $('.won', this.guide).hidden = true;
+    if (!step.solo) return this.check();
+    this.drawGoals(Lesson.judge(step, this.world, this.log), false);
+    $('[data-do=check]', this.guide).textContent = '정답 확인';
   }
 
   /* ── 채점 ──
@@ -305,7 +321,9 @@ class Lab {
     this.passed = true;
     store.done = { ...recall('localStorage').done, ...store.done, [this.key]: 1 }; // 다른 탭에서 마친 단계도 잃지 않는다
     save();
-    $('.steps .now', this.el)?.classList.add('done');
+    const now = $('.steps .now:not(.done)', this.el);
+    now?.classList.add('done');
+    now?.setAttribute('aria-label', now.getAttribute('aria-label') + DONE);
     this.el.classList.add('passed');
     this.drawDone();
   }
@@ -375,17 +393,19 @@ class Lab {
       big: () => { this.big = !this.big; this.layout(); this.refit(); this.term.focus(); },
       read: () => { const open = $('.g-scroll', this.guide).classList.toggle('open'); b.setAttribute('aria-expanded', open); $('span', b).textContent = $('span', b).textContent.replace(/\S+$/, open ? '접기' : '펼치기'); },
       hint: () => { this.hints++; this.drawHints(); },
+      term: () => { this.desk.scrollIntoView({ behavior: 'smooth' }); this.term.focus(); },
       answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
     })[b.dataset.do]();
   }
 
-  /* 폴더나 파일을 누르면 쓸 수 있는 명령을 알려 준다. 모션그래픽에서는 한 번, 탐색기에서는 실제 창에서 열 때처럼 두 번 누른다. */
-  ask(e) {
+  /* 폴더나 파일을 누르면 쓸 수 있는 명령을 알려 준다. 모션그래픽에서는 한 번, 탐색기에서는 실제 창에서 열 때처럼 두 번 누른다. 키보드로는 Tab으로 옮겨 가서 Enter를 누른다(byKey). */
+  ask(e, byKey) {
     const it = e.target.closest('[data-p]');
     const inMotion = it?.closest('.mo-stage');
-    if (!it || (inMotion ? getComputedStyle(it).opacity === '0' : e.detail !== 2 && e.pointerType !== 'touch')) return;
+    if (!it || (inMotion ? getComputedStyle(it).opacity === '0' : !byKey && e.detail !== 2 && e.pointerType !== 'touch')) return;
     const { clientX: x, clientY: y } = e;
-    showWays(this.world, it.dataset.p, inMotion ? it.getBoundingClientRect() : { left: x, right: x, top: y - 6, bottom: y + 6 }, (line, pick) => this.term.fill(line, pick));
+    showWays(this.world, it.dataset.p, inMotion || byKey ? it.getBoundingClientRect() : { left: x, right: x, top: y - 6, bottom: y + 6 }, (line, pick) => this.term.fill(line, pick));
+    if (byKey) $('button', bubble)?.focus();
   }
 
   /* 방금 실행한 명령의 해설. 명령을 치는 사람의 눈이 머무는 터미널 바로 아래에 두고, 매번 새로 그려서 바뀐 것이 눈에 띄게 한다. */
@@ -405,8 +425,8 @@ class Lab {
     const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
     const todo = (line) => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line, this.os)}</div>` : ''}</section>`;
     const read = (html) => (html ? `<div class="read">${html}</div>` : ''); // 휴대폰에서는 접어 두어 터미널이 바로 보이게 한다
-    const body = step.free ? this.freeHtml()
-      : step.demo ? `<p>${rich(step.body[0])}</p>${read(step.body.slice(1).map((p) => `<p>${rich(p)}</p>`).join(''))}${todo(step.demo)}`
+    const body = step.free ? `<div class="free">${this.freeHtml()}</div>`
+      : step.demo ? `<p>${rich(step.body[0])}</p>${todo(step.demo)}${read(step.body.slice(1).map((p) => `<p>${rich(p)}</p>`).join(''))}`
       : step.cmd ? `${read(say('왜 필요한가요?', step.why, parts('why')))}${say('무엇을 입력하나요?', step.what, todo(step.cmd) + parts('what'))}${read(say('결과를 어떻게 읽나요?', step.read, parts('read')) + say('어디에 쓰나요?', step.use))}`
       : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}${todo()}<ol class="hints"></ol>`;
     const acts = step.free || step.cmd ? '' : step.demo ? `<div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>` : `<div class="acts">${step.solo ? '<button class="main" data-do="check">정답 확인</button>' : ''}<button data-do="hint">${icon('bulb', 15)}<span></span></button></div>`;
@@ -415,7 +435,7 @@ class Lab {
     const next = this.near(1);
     this.guide.className = `guide ${step.demo ? 'c' : step.cmd ? 'g' : step.free ? '' : 'm'}`;
     this.guide.innerHTML = `<div class="g-scroll">
-        <p class="g-kind">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
+        <p class="g-kind">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button><button class="to-term" data-do="term">터미널로${icon('down', 13)}</button></p>
         <h1>${rich(step.title)}</h1>
         ${body.includes('class="read"') ? `<button class="unread" data-do="read" aria-expanded="false"><span>${step.free ? '명령어와 사용법' : '설명'} 펼치기</span>${icon('down', 14)}</button>` : ''}
         ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?<small>브라우저 안의 연습용 서버예요</small></h2><div></div></div>' : ''}
@@ -498,9 +518,18 @@ class Lab {
         <ul>${list.map(([line, said]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${said.map(([who, text]) => `<p class="${here[who] ? 'on' : ''}"><i>${who}</i><span>${rich(text)}</span></p>`).join('')}</li>`).join('')}</ul>
         <p>${rich(tip)}</p></details>`).join('')}</div>`;
   }
+  /* 자유 실습의 안내판은 지금 명령을 입력하는 컴퓨터에 맞춘다. ssh로 접속하거나 탭을 옮겨서 환경이 달라지면 다시 그린다. */
+  drawFree() {
+    const os = osOf(Shell.host(this.world));
+    if (!this.step.free || os === this.os) return;
+    this.os = os;
+    $('.free', this.guide).innerHTML = this.freeHtml();
+  }
   /* 명령 한 줄. 누르면 붙일 수 있는 옵션이 펼쳐진다. 실행되지 않는 옵션은 뜻만 보여준다. */
   commandHtml(name) {
-    const all = optionsOf(name, this.os);
+    const { user } = Shell.sess(this.world);
+    const mate = Object.keys(Shell.host(this.world).users).find((x) => !['root', user].includes(x));
+    const all = optionsOf(name, this.os).map((x) => (x.val ? { ...x, val: x.val.replace(/\buser\b/, user).replace(/\bminsu\b/, mate) } : x)); // 이 컴퓨터에 있는 계정으로 예를 든다
     const head = `<code>${name}</code><span>${CMDS[name].ko}</span>`;
     if (!all.length) return `<p>${head}</p>`;
     const list = (runs) => `<ul>${all.filter((x) => x.runs === runs).map((x) => {
@@ -508,11 +537,12 @@ class Lab {
       return `<li>${runs ? `<button data-do="fill">${code}</button>` : code}<span>${esc(x.note)}${x.key && x.long[0] ? `<small>--${x.long[0]}</small>` : ''}</span></li>`;
     }).join('')}</ul>`;
     const off = all.filter((x) => !x.runs).length;
-    return `<details><summary>${head}<small>옵션 ${all.length}개</small>${icon('down', 14)}</summary>${off < all.length ? list(true) : ''}${off ? `<details class="off" ${off === all.length ? 'open' : ''}><summary><span>뜻만 알아 두는 옵션 ${off}개</span>${icon('down', 13)}</summary><p>이 실습에서는 실행되지 않아요.</p>${list(false)}</details>` : ''}</details>`;
+    return `<details><summary>${head}<small>옵션 ${all.length - off || all.length}개</small>${icon('down', 14)}</summary>${off < all.length ? list(true) : ''}${off ? `<details class="off" ${off === all.length ? 'open' : ''}><summary><span>뜻만 알아 두는 옵션 ${off}개</span>${icon('down', 13)}</summary><p>이 실습에서는 실행되지 않아요.</p>${list(false)}</details>` : ''}</details>`;
   }
   freeHtml() {
-    const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id', 'groups'], '환경과 서버': ['uname', 'hostname', ...({ moba: ['ssh', 'exit', 'df', 'du'], mac: ['ssh', 'exit'] }[this.course.env] || []), 'bash'], '화면': ['clear', 'history', 'help'] };
-    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p>${this.varyHtml()}<div class="read"><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p></div>`;
+    const { hosts } = this.world;
+    const here = Object.keys(hosts).length > 1 ? `<p class="here">지금 명령은 <b>${Shell.sess(this.world).host}</b>에서 실행돼요. 환경은 <b>${this.os.name}</b>예요.</p>` : '';
+    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p>${here}${this.varyHtml()}<div class="read"><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groupsOn(this.world)).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요. 키보드로 터미널 밖으로 나가려면 Esc를 누른 다음 Tab을 누르세요.</p></div>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }

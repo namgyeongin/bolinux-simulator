@@ -23,6 +23,16 @@ export default function testCourses({ app, check }) {
     }
   };
 
+  for (const os of Object.keys(DISTROS)) { // 옵션이나 기호로 읽힐 수 있는 이름과, 남의 것을 지울 수 없는 폴더
+    const course = courseOn('basic', os);
+    let world = Lesson.start(course, course.free, {});
+    const cmds = [`touch -- -n '~x' '#y' "it's" '*' 'a b.txt' -r.sh`, "mkdir -- -d 'c d'", 'touch -- ./-d/-k', 'touch /tmp/mine', 'sudo touch /tmp/theirs', 'sudo mkdir /tmp/dir'];
+    for (const cmd of cmds) { const r = Shell.run(world, cmd); check(`basic/${os} · ${cmd}`, r.code || r.sim || 0, 0); world = r.world; }
+    for (const cd of ['cd', 'cd ./-d', 'cd /tmp', 'cd /']) tryWays(`이름-${os} ${cd}`, Shell.run(world, cd).world);
+    const ways = (p) => waysFor(world, p).ways.map((x) => x.cmd.split(' ')[0]).join();
+    check(`${os} · /tmp의 남의 파일은 옮기거나 지우라고 하지 않는다`, /mv|rm/.test(ways(world.hosts[Shell.sess(world).host].os?.mac ? '/private/tmp/theirs' : '/tmp/theirs')), false);
+  }
+
   for (const [id, os] of Object.keys(COURSES).flatMap((c) => Object.keys(DISTROS).map((o) => [c, o]))) {
     const course = courseOn(id, os);
     for (const unit of course.units) {

@@ -45,6 +45,10 @@ function completion(world, before) {
   return found(fs.list(dir).filter((n) => (typed[0] === '.' || n.name[0] !== '.') && (n.dir || !onlyDirs)));
 }
 
+/* 키보드에 Ctrl이 없는 휴대폰에서 쓰는 단추. 좁은 화면과 손가락으로 쓰는 화면에만 보인다(css/screens.css). */
+const TOUCH_KEYS = { follow: [['stop', '지켜보기 멈추기']], stdin: [['end', '입력 끝내기'], ['stop', '취소']], more: [['stop', '취소']], pager: [['b', '이전 화면'], [' ', '다음 화면'], ['q', '닫기']] };
+const touchKeys = (mode) => (TOUCH_KEYS[mode] || []).map(([k, name]) => `<button data-k="${k}">${name}</button>`).join('');
+
 class Terminal {
   /* host = { prompt() → HTML, run(line, io) → 실행 결과, world() → 지금 상태, live(path) → tail -f에서 새로 쌓일 줄, cancel() } */
   constructor(host, banner = '') {
@@ -52,7 +56,8 @@ class Terminal {
     this.hist = [];
     this.el = el(`<div class="term">
       <div class="screen" role="log" aria-label="터미널 출력"><div class="blk"><span class="live"><span class="ps"></span><span class="buf"></span></span></div></div>
-      <textarea class="key" rows="1" spellcheck="false" autocomplete="off" autocapitalize="none" aria-label="터미널 명령 입력"></textarea>
+      <textarea class="key" rows="1" spellcheck="false" autocomplete="off" autocapitalize="none" aria-label="터미널 명령 입력" aria-description="Tab은 이름 자동완성이에요. 터미널 밖으로 나가려면 Esc를 누른 다음 Tab을 누르세요."></textarea>
+      <div class="keys"></div>
       <span class="probe" aria-hidden="true">MMMMMMMMMM</span>
     </div>`);
     this.screen = $('.screen', this.el);
@@ -67,6 +72,7 @@ class Terminal {
     this.el.addEventListener('mousedown', (e) => { if (e.detail === 1 && !e.button && !e.shiftKey) getSelection().removeAllRanges(); });
     // 글자를 드래그해서 고르는 중이 아니면, 어디를 눌러도 입력할 수 있게 한다.
     this.el.addEventListener('mouseup', () => { if (getSelection().isCollapsed) this.focus(); });
+    this.el.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) this.press(b.dataset.k); });
     if (banner) this.screen.prepend(el(banner));
     this.ready();
   }
@@ -117,6 +123,7 @@ class Terminal {
     }
     this.at = this.hist.length;
     this.key.value = '';
+    $('.keys', this.el).innerHTML = touchKeys(mode);
     $('.ps', this.live).innerHTML = this.prompt();
     this.live.dataset.os = osOf(Shell.host(this.host.world())).id; // 긁은 글자의 뜻은 그 줄을 입력한 환경에 맞춘다
     this.draw();
@@ -183,7 +190,10 @@ class Terminal {
     const stop = () => e.preventDefault();
     const set = (value, at = value.length) => { stop(); key.value = value; key.setSelectionRange(at, at); this.draw(); };
     const again = this.lastTab;
+    const leave = this.leaving; // Esc를 누른 다음의 Tab은 자동완성이 아니라 다음 단추로 옮겨 간다
     this.lastTab = false;
+    this.leaving = e.key === 'Escape';
+    if (e.key === 'Tab' && (leave || this.mode === 'follow')) return;
 
     if (ctrl && k === 'c') {
       if (!getSelection().isCollapsed) return; // 골라 둔 글자가 있으면 복사
@@ -209,9 +219,19 @@ class Terminal {
     if (k === 'k') set(value.slice(0, at));
     if (k === 'd') {
       stop();
-      if (this.mode === 'stdin') { this.job.stdin = this.job.typed + value; this.put(esc(value)); this.exec(); }
+      if (this.mode === 'stdin') this.press('end');
       else if (this.mode === 'line' && !value) this.submit('exit');
     }
+  }
+
+  /* 휴대폰용 단추. b, 스페이스, q는 less에서 누르는 키와 같다. */
+  press(k) {
+    if (k === 'stop') return this.cancel();
+    if (k !== 'end') return this.page(k);
+    const { value } = this.key;
+    this.job.stdin = this.job.typed + value;
+    this.put(esc(value));
+    this.exec();
   }
 
   cancel() {
@@ -273,15 +293,25 @@ class Terminal {
   }
 
   /* ── tail -f ── */
-  follow({ path, then }) {
+  follow({ path, then, text = '' }) {
     this.ready('follow');
     const lines = this.host.live(path);
     if (!lines) return; // 아무도 쓰지 않는 파일이면 새 줄 없이 기다린다
     let i = 0;
+    let shown = 0;
+    /* 줄 번호(-n)와 앞뒤 줄(-A, -B)이 이어지도록, 뒤에 이어진 grep에는 처음부터 다시 넣고 새로 나온 글자만 보여준다. */
+    const sift = (more) => {
+      text += more;
+      const all = Shell.run(this.host.world(), then, { stdin: text }).out.map((o) => o.s).join('');
+      const fresh = all.slice(shown);
+      shown = all.length;
+      return fresh;
+    };
+    if (then) sift('');
     this.timer = setInterval(() => {
-      const d = new Date();
-      const line = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${lines[i++ % lines.length]}\n`;
-      this.print(1, then ? Shell.run(this.host.world(), then, { stdin: line }).out.map((o) => o.s).join('') : line);
+      const line = `${stamp(new Date())} ${lines[i++ % lines.length]}\n`;
+      this.print(1, then ? sift(line) : line);
+      if (i % 100 === 0) this.nextBlock(); // 오래 켜 두어도 화면에는 최근 줄만 남긴다
       this.draw();
       this.el.scrollTop = this.el.scrollHeight;
     }, 1600);
@@ -290,7 +320,7 @@ class Terminal {
   /* ── less ── */
   openPager({ title, text, chop }) {
     const rows = text.replace(/\n$/, '').split('\n').flatMap((line) => fold(line, this.cols()).slice(0, chop ? 1 : undefined));
-    const box = this.el.appendChild(el('<div class="pager" tabindex="-1"><pre class="out"></pre><span></span></div>'));
+    const box = this.el.appendChild(el('<div class="pager" tabindex="-1"><pre class="out"></pre><span></span><div class="keys">' + touchKeys('pager') + '</div></div>'));
     $('pre', box).src = this.src;
     box.addEventListener('keydown', (e) => this.pagerKey(e));
     this.pager = { title, rows, at: 0, el: box };
@@ -300,7 +330,7 @@ class Terminal {
   }
   drawPager() {
     const p = this.pager;
-    const size = Math.max(3, Math.floor(this.el.clientHeight / parseFloat(getComputedStyle(this.el).lineHeight)) - 2);
+    const size = Math.max(3, Math.floor($('pre', p.el).clientHeight / parseFloat(getComputedStyle(this.el).lineHeight)));
     const last = Math.max(0, p.rows.length - size);
     p.size = size;
     p.at = Math.max(0, Math.min(last, p.at));
@@ -309,10 +339,14 @@ class Terminal {
     $('span', p.el).innerHTML = foot === ':' ? ':' : `<em>${esc(foot)}</em>`;
   }
   pagerKey(e) {
-    const p = this.pager;
-    const move = { ' ': p.size, f: p.size, PageDown: p.size, b: -p.size, PageUp: -p.size, ArrowDown: 1, j: 1, Enter: 1, ArrowUp: -1, k: -1, g: -1e9, Home: -1e9, G: 1e9, End: 1e9 }[e.key];
+    if (e.key === 'Tab') return;
     e.preventDefault();
-    if (e.code === 'KeyQ' || (e.ctrlKey && e.key === 'c')) return this.closePager();
+    this.page(e.code === 'KeyQ' || (e.ctrlKey && e.key === 'c') ? 'q' : e.key); // 한글 입력 상태에서도 q가 눌린다
+  }
+  page(key) {
+    const p = this.pager;
+    const move = { ' ': p.size, f: p.size, PageDown: p.size, b: -p.size, PageUp: -p.size, ArrowDown: 1, j: 1, Enter: 1, ArrowUp: -1, k: -1, g: -1e9, Home: -1e9, G: 1e9, End: 1e9 }[key];
+    if (key === 'q') return this.closePager();
     if (move) { p.at += move; p.moved = true; this.drawPager(); }
   }
   closePager() {

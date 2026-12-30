@@ -88,7 +88,7 @@ class WinExplorer {
   }
 
   pane(dir, items, titled, picked) {
-    const rows = items.map(({ n, path, state }) => `<div class="w-row ${state} ${n.name[0] === '.' ? 'hid' : ''} ${picked.has(path) ? 'sel' : ''}" data-p="${esc(path)}">
+    const rows = items.map(({ n, path, state }) => `<div class="w-row ${state} ${n.name[0] === '.' ? 'hid' : ''} ${picked.has(path) ? 'sel' : ''}" tabindex="0" role="button" data-p="${esc(path)}">
       <span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name)}</b></span>${this.cells(n).map((x) => `<span>${x}</span>`).join('')}</div>`).join('');
     return `<div class="w-pane">${titled ? `<p>${art('folder', 14)}${esc(dir)}</p>` : ''}
       <div class="w-row head">${['이름', ...this.heads].map((x) => `<span>${x}</span>`).join('')}</div>
@@ -96,7 +96,7 @@ class WinExplorer {
   }
   results({ hits }, { fs, cwd }) {
     const rows = hits.map((path) => ({ path, n: fs.at(path) })).filter((x) => x.n)
-      .map(({ path, n }) => `<div class="w-row found" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name || '/')}</b></span><span class="w-path">${esc(upOf(path))}</span></div>`).join('');
+      .map(({ path, n }) => `<div class="w-row found" tabindex="0" role="button" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name || '/')}</b></span><span class="w-path">${esc(upOf(path))}</span></div>`).join('');
     return `<div class="w-pane"><div class="w-row head found"><span>이름</span><span>폴더 경로</span></div><div class="w-list">${rows || '<div class="w-empty">검색 조건과 일치하는 항목이 없습니다.</div>'}</div></div>`;
   }
   /* 명령이 읽거나 저장한 파일을 메모장으로 연다. 결과를 저장했으면 읽은 파일 대신 저장한 파일을 연다. */
@@ -288,7 +288,7 @@ class CodeFrame {
         const old = this.base.at(p);
         const mark = n.dir ? '' : !old ? 'U' : old.text !== n.text ? 'M' : '';
         const isOpen = this.open.has(p);
-        rows.push(`<div class="c-row ${mark && 'is' + mark} ${p === this.file ? 'on' : ''} ${this.fresh.includes(p) ? 'fresh' : ''}" data-p="${esc(p)}" style="--d:${depth}">${n.dir ? icon(isOpen ? 'down' : 'right', 14) : `<span class="c-ico k-${fileKind(n.name)}"></span>`}<span>${esc(n.name)}</span><em>${mark}</em></div>`);
+        rows.push(`<div class="c-row ${mark && 'is' + mark} ${p === this.file ? 'on' : ''} ${this.fresh.includes(p) ? 'fresh' : ''}" tabindex="0" role="button" data-p="${esc(p)}" style="--d:${depth}">${n.dir ? icon(isOpen ? 'down' : 'right', 14) : `<span class="c-ico k-${fileKind(n.name)}"></span>`}<span>${esc(n.name)}</span><em>${mark}</em></div>`);
         if (n.dir && isOpen) visit(p, depth + 1);
       }
     };
@@ -352,7 +352,7 @@ class MobaFrame {
     const same = a.host === b.host && a.cwd === b.cwd;
     const who = Shell.who(world);
     const readable = can(b.fs.at(b.cwd), who, 4);
-    $('.m-list', this.el).innerHTML = `<div class="m-row" data-p="${esc(upOf(b.cwd))}"><span>${art('folder', 15)}..</span><span></span></div>` + (readable ? compareDir(b.cwd, same ? a : b, b, true) : []).map(({ n, path, state }) => (
-      `<div class="m-row ${state}" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 15)}<b>${esc(n.name)}</b></span><span>${n.dir ? '' : Math.ceil(b.fs.size(n) / 1024).toLocaleString()}</span></div>`)).join('');
+    $('.m-list', this.el).innerHTML = `<div class="m-row" tabindex="0" role="button" data-p="${esc(upOf(b.cwd))}"><span>${art('folder', 15)}..</span><span></span></div>` + (readable ? compareDir(b.cwd, same ? a : b, b, true) : []).map(({ n, path, state }) => (
+      `<div class="m-row ${state}" tabindex="0" role="button" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 15)}<b>${esc(n.name)}</b></span><span>${n.dir ? '' : Math.ceil(b.fs.size(n) / 1024).toLocaleString()}</span></div>`)).join('');
   }
 }

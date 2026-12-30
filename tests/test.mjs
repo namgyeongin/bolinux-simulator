@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const files = ['fs', 'shell', 'options', 'commands', 'mac', 'distro', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops', 'motion'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
-const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, DISTROS, OS_KINDS, osOf, machine, OPTIONS, optionsOf, optionLine, COURSES, Lesson, courseOn, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor, sceneKind })`);
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, CMD_GROUPS, DISTROS, OS_KINDS, osOf, machine, OPTIONS, optionsOf, optionLine, COURSES, Lesson, courseOn, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor, sceneKind })`);
 const { Fs, F, D, Shell } = app;
 
 /* 화면을 그리는 파일까지 모두 한자리에서 읽는다. 이름이 겹치거나 문법이 틀리면 여기서 멈춘다. */

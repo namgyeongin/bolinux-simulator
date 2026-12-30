@@ -98,7 +98,7 @@ const noteLines = (c, files, keep) => c.act('lines', {
 
 const stuck = (c, n) => { // /tmp처럼 끈적 비트(t)가 있는 폴더에서는 남의 파일을 지울 수 없다
   const dir = c.fs.get(n.up);
-  return (dir.mode & 0o1000) && !['root', n.own, dir.own].includes(c.who.name);
+  return dir.mode & 0o1000 && !['root', n.own, dir.own].includes(c.who.name);
 };
 const isInside = (fs, ino, top) => { // ino가 top 폴더 자신이거나 그 아래에 있는가
   for (let n = fs.get(ino); ; n = fs.get(n.up)) {
@@ -349,16 +349,18 @@ function part(c, args, pick) {
       base += all.length;
     },
   });
-  if (c.r.ui.follow && got[0]?.path) c.r.ui.follow.path = got[0].path;
+  if (c.r.ui.follow && got[0]?.path) Object.assign(c.r.ui.follow, { path: got[0].path, text: c.t.out });
   else delete c.r.ui.follow;
   if (got.length) noteLines(c, got, keep);
   return bad;
 }
 
-/* tail -f: 새 줄은 터미널이 쌓아 보여준다. 뒤에 이어진 grep은 새 줄도 거를 수 있게 함께 넘긴다. */
+/* tail -f: 새 줄은 터미널이 쌓아 보여준다. 뒤에 이어진 grep은 새 줄도 거를 수 있게 함께 넘긴다.
+ * 개수(-c)나 파일 이름만 내보내는 옵션처럼 끝이 있어야 결과가 정해지는 것은 이어 붙일 수 없다. */
 function watch(c) {
-  const grep = (x) => x.words[0]?.raw === 'grep' && !x.redirs.length && !x.words.some((w) => /^-\w*c/.test(w.raw));
-  if (!c.tty && !(c.fd[1] === 'pipe' && c.t.next.every(grep))) throw new Sim('`tail -f`는 화면으로 지켜보거나 `| grep`으로 거르는 것만 지원해요.');
+  const ends = (w) => /^-/.test(w.raw) && splitOption('grep', w.raw, c.os).some((x) => ['c', 'q', 'l', 'L', 'm'].includes(x.opt?.key));
+  const grep = (x) => x.words[0]?.raw === 'grep' && !x.redirs.length && !x.words.some(ends);
+  if (!c.tty && !(c.fd[1] === 'pipe' && c.t.next.every(grep))) throw new Sim('`tail -f`는 화면으로 지켜보거나 `| grep`으로 줄을 거르는 것만 지원해요. `grep`의 `-c`, `-q`, `-l`, `-L`, `-m`은 함께 쓸 수 없어요.');
   c.r.ui.follow = { then: c.t.next.map((x) => x.words.map((w) => w.raw).join(' ')).join(' | ') };
 }
 
@@ -897,7 +899,7 @@ const CMDS = {
       if (o.e === undefined && !rest.length) throw new Usage(hint('grep'));
       const pats = o.e === undefined ? [rest[0]] : given.filter(([k]) => k === 'e').map(([, v]) => v);
       const paths = o.e === undefined ? rest.slice(1) : rest;
-      c.t.word = pats[0];
+      c.t.word = pats.join('` 또는 `');
       const wrong = ['A', 'B', 'C'].map((k) => o[k]).find((v) => v !== undefined && !/^\d+$/.test(v));
       if (wrong !== undefined) return c.fail(`grep: ${wrong}: invalid context length argument`, 2);
       if (o.m !== undefined && !/^\d+$/.test(o.m)) return c.fail('grep: invalid max count', 2);
@@ -977,9 +979,10 @@ const CMDS = {
       const width = c.mac ? 8 : kinds.length === 1 && rest.length < 2 ? 1 : Math.max(String(bytes).length, nodes.some((n) => n.dir) ? 7 : 1);
       const total = kinds.map(() => 0);
       const row = (name, n) => c.out(n.map((x) => String(x).padStart(width)).join(c.mac ? '' : ' ') + (rest.length ? ' ' + name : '') + '\n');
-      const count = ({ name, text = '', size, dir }, read) => {
+      const count = ({ name, text = '', size, dir }) => {
         if (dir === false || (dir && c.mac)) return; // 열지 못한 파일. 리눅스는 폴더라면 오류를 낸 뒤 0으로도 센다
         const all = { l: (text.match(/\n/g) || []).length, w: (text.match(/\S+/g) || []).length, m: [...text].length, c: size ?? toBytes(text).length, L: Math.max(0, ...chunks(text).map((s) => (c.mac && !o.m ? toBytes(plain(s)).length : across(plain(s))))) }; // 맥은 가장 긴 줄도 바이트로 센다
+        c.t.open ||= /[^\n]$/.test(text); // 줄바꿈 없이 끝난 줄이 있는가
         kinds.forEach((k, i) => { total[i] = k === 'L' ? Math.max(total[i], all[k]) : total[i] + all[k]; });
         row(name, kinds.map((k) => all[k]));
       };
@@ -1293,7 +1296,7 @@ const CMDS = {
       if (args.length && c.mac) throw new Sim(`맥의 셸(zsh)에는 \`help\`가 없어요. 명령 이름 뒤에 \`--help\`를 붙이면 이 실습의 도움말을 볼 수 있어요.`);
       if (args.length && !BUILTIN.includes(args[0])) return c.fail(`${c.r.bash}: help: no help topics match \`${args[0]}'.  Try \`help help' or \`man -k ${args[0]}' or \`info ${args[0]}'.`);
       if (args.length) return c.r.out.push({ fd: 'sim', s: helpText(args[0], c.os) }) && 0;
-      const names = Object.keys(CMDS).filter((n) => c.host.disks || !(n === 'ssh' ? Object.keys(c.w.hosts).length < 2 : ['df', 'du'].includes(n)));
+      const names = Object.values(groupsOn(c.w)).flat();
       c.r.out.push({ fd: 'sim', s: '쓸 수 있는 명령이에요. 이름 뒤에 --help를 붙이면 옵션을 볼 수 있어요.\n' + names.map((n) => `  ${n.padEnd(10)}${CMDS[n].ko}`).join('\n') });
     },
   },
@@ -1309,3 +1312,11 @@ for (const sh of ['bash', 'sh']) {
     },
   };
 }
+
+/* 하는 일끼리 묶은 명령 목록. 자유 실습의 안내판과 help가 함께 쓴다. */
+const CMD_GROUPS = {
+  '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'],
+  '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id', 'groups'], '환경과 서버': ['uname', 'hostname', 'ssh', 'exit', 'df', 'du', 'bash', 'sh'], '화면': ['clear', 'history', 'help'],
+};
+/* 지금 명령을 입력하는 컴퓨터에서 쓸 수 있는 것만: 접속할 다른 서버가 없으면 ssh를, 맥이면 지원하지 않는 df를 뺀다. */
+const groupsOn = (w) => Object.fromEntries(Object.entries(CMD_GROUPS).map(([title, names]) => [title, names.filter((n) => (n === 'ssh' ? Object.keys(w.hosts).length > 1 : n !== 'df' || !osOf(Shell.host(w)).mac))]));
