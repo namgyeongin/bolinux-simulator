@@ -85,7 +85,6 @@ code u { text-decoration: none; white-space: nowrap; }
 .steps .now::before { width: 30px; background: var(--ink); }
 .steps .now.done::before { background: var(--green); }
 .sim, .views { display: flex; align-items: center; gap: 6px; }
-.sim em { font-size: 12px; color: var(--ink3); margin-right: 2px; }
 .bar button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
 .sim button { border: 1px solid var(--line); background: #fff; }
 .sim button:not(:disabled):hover { border-color: #bdb8cd; color: var(--ink); }
@@ -262,7 +261,6 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .lab .term { font-size: 13.5px; }
   .where span { display: none; }
 }
-@media (min-width: 761px) and (max-width: 1200px) { .sim em { display: none; } }
 @media (max-width: 1120px) {
   .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
     height: auto; grid-template: 'bar bar' auto 'guide os' 460px 'guide motion' auto 'guide win' auto / var(--g) minmax(0, 1fr);

@@ -50,7 +50,7 @@ class Lab {
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
         <label class="where"><span>${course.name}</span><select aria-label="단원 고르기">${course.units.map((x, i) => `<option value="${i}" ${i === u ? 'selected' : ''}>${/^\d/.test(x.no) ? x.no + ' ' : ''}${x.name}</option>`).join('')}<option value="-1" ${u < 0 ? 'selected' : ''}>자유 실습</option></select>${icon('down', 14)}</label>
         <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
-        <div class="sim" role="group" aria-label="시뮬레이터 기능"><em>시뮬레이터 기능</em><button data-do="undo" title="실제 리눅스에는 없는 학습용 기능이에요">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요">${icon('reset')}처음 상태로</button></div>
+        <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
         <div class="views" role="group" aria-label="보조 화면"><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(course.env === 'ubuntu' ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
       </header>
       <aside class="guide" aria-label="해설과 미션"></aside>
@@ -218,7 +218,7 @@ class Lab {
   buttons() {
     const b = $('[data-do=undo]', this.el);
     b.disabled = !this.past.length;
-    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 리눅스에는 없는 학습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
+    b.title = this.past.length ? `‘${this.past.at(-1).line}’ 실행 전으로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.` : '아직 되돌릴 변경이 없어요';
   }
 
   onClick(e) {
