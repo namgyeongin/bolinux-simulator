@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['fs', 'shell', 'commands', 'coach', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
+const files = ['fs', 'shell', 'commands', 'coach', 'glossary', 'lesson', 'courses/basic', 'courses/dev', 'courses/ops'];
 const code = files.map((f) => new URL(`../js/${f}.js`, import.meta.url)).map((u) => readFileSync(u, 'utf8')).join('\n');
-const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, COURSES, Lesson, coach })`);
+const app = vm.runInThisContext(`${code}\n;({ Fs, F, D, Shell, CMDS, COURSES, Lesson, coach, promptWords, lineWords, outWords, sourceOf, sourceNote, pickWords, waysFor })`);
 const { Fs, F, D, Shell } = app;
 
 let pass = 0;
@@ -248,6 +248,25 @@ check('sudo chown', `${own.own}:${own.grp}`, 'minsu:team');
 const before = world(files2);
 run(before, ['rm -r d1', 'mv a.txt d2']);
 check('실행해도 이전 상태는 그대로', !!before.hosts.ubuntu.fs.at('/home/user/d1/f.txt') && !!before.hosts.ubuntu.fs.at('/home/user/a.txt'), true);
+
+/* ── 긁은 글자의 뜻 ── */
+const { promptWords, lineWords, outWords, sourceOf, pickWords, waysFor } = app;
+/* 글 한 줄에서 part를 긁었을 때 나오는 [글자, 뜻]을 모두 이어 붙인다. */
+const pick = (words, text, part, isOut) => { const at = text.indexOf(part); return pickWords(words, text, at, at + part.length, isOut).map((p) => `${p.word}=${p.note}`).join(' / '); };
+const ps = 'user@ubuntu:~$ ';
+for (const [part, want] of [['user', /^user=.*계정/], ['@', /^@=.*at/], ['ubuntu', /^ubuntu=.*컴퓨터/], ['~', /^~=.*`\/home\/user`/], ['$', /^\$=.*일반 계정/], ['untu', /^ubuntu=/], [ps, /^user=.* \/ @=.* \/ ubuntu=.* \/ :=.* \/ ~=.* \/ \$=/]]) check(`프롬프트에서 ${part}`, want.test(pick(promptWords(ps), ps, part)) || pick(promptWords(ps), ps, part), true);
+for (const [text, part, want] of [['[root@prod01 logs]# ', '#', /관리자/], ['[root@prod01 logs]# ', 'root', /관리자 계정/], ['[ops@prod01 logs]$ ', 'prod01', /운영 서버/], ['[ops@prod01 logs]$ ', 'logs', /지금 있는 폴더/], ['user@ubuntu:~/docs$ ', '/docs', /`\/home\/user\/docs`/], ['user@ubuntu:/$ ', '/', /맨 위 폴더/], ['> ', '>', /아직 끝나지 않아서/]]) check(`프롬프트 ${text}에서 ${part}`, want.test(pick(promptWords(text), text, part)) || pick(promptWords(text), text, part), true);
+for (const [line, part, want] of [
+  ['ls -l /etc', 'ls', /^ls=.*list.*목록/], ['ls -l /etc', '-l', /옵션.*자세히/], ['ls -l /etc', '/etc', /맨 위 폴더부터/], ['ls -l /etc', '-', /옵션.*앞에 붙이는/], ['cat a.txt | wc -l', '|', /뒤 명령으로/], ['echo hi >> a.txt', '>>', /맨 끝에/],
+  ['cp ../a.txt .', '..', /한 단계 위/], ['cp ../a.txt .', ' .', /지금 있는 폴더/], ['rm *.log', '*', /어떤 글자든/], ['chmod 640 a.txt', '640', /소유자 6\(읽기.*쓰기\), 그룹 4\(읽기\), 그 외 0\(없음\)/], ['sudo ls', 'sudo', /관리자/], ['ll', 'll', /별명/], ['vim a', 'vim', /쓸 수 없는/], ['tail -n 5 a.log', '5', /5줄/],
+]) check(`입력한 줄 ${line}에서 ${part}`, want.test(pick(lineWords(line), line, part)) || pick(lineWords(line), line, part), true);
+const seen = (line, part, nth = 0) => { const r = run(world(files2), line); const out = r.out.filter((o) => o.fd !== 'in').flatMap((o) => o.s.replace(/\x1b\[[\d;]*m/g, '').split('\n').map((text) => ({ text, bad: o.fd === 2 }))).filter((x) => x.text.includes(part))[nth]; return pick(outWords(out.text, sourceOf(r), out.bad), out.text, part, true); };
+for (const [line, part, want] of [
+  ['ls', 'a.txt', /파일/], ['ls', 'd1', /폴더/], ['ls -l', 'rw-', /소유자.*읽기.*쓰기/], ['ls -l', 'user', /소유자/], ['ls -l', 'total', /합/], ['ls nope', 'No such', /그런 이름의 파일이나 폴더가 없다/], ['ls nope', 'nope', /문제가 된 대상/], ['cat d1', 'Is a directory', /파일이 아니라 폴더/],
+  ['lss', 'command not found', /그런 이름의 명령이 없다/], ['pwd', '/home/user', /전체 주소/], ['pwd', '/', /슬래시/], ['whoami', 'user', /계정/], ['id', 'uid', /번호와 이름/], ['wc a.txt', 'a.txt', /센 파일/], ['grep -n hi a.txt', '1', /몇 번째 줄/],
+]) check(`${line}의 출력에서 ${part}`, want.test(seen(line, part)) || seen(line, part), true);
+const logged = outWords('2026-01-02 03:04:05 ERROR payment timeout', { cmds: ['tail'], files: [], names: new Map() }, false);
+check('로그에서 ERROR', /오류/.test(pick(logged, '2026-01-02 03:04:05 ERROR payment timeout', 'ERROR', true)), true);
 
 await import('./courses.mjs').then((m) => m.default({ app, check, run }));
 console.log(fails.join('\n'));

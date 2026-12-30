@@ -25,6 +25,11 @@ const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1) || '/';
 const upOf = (path) => path.slice(0, path.lastIndexOf('/')) || '/';
 const joinOf = (dir, name) => (dir === '/' ? '/' : dir + '/') + name;
 const chainOf = (path) => (path === '/' ? ['/'] : [...chainOf(upOf(path)), path]);
+/* 확장자로 짐작한 파일 종류 */
+const fileKind = (name) => {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();
+  return { log: 'log', csv: 'csv', sh: 'sh', py: 'py', md: 'md', jpg: 'img', png: 'img', pdf: 'pdf', zip: 'zip', db: 'db', conf: 'conf' }[ext] || 'txt';
+};
 /* 7 → '07' */
 const two = (n) => String(n).padStart(2, '0');
 

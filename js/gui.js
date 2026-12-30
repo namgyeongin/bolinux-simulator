@@ -43,7 +43,7 @@ class WinExplorer {
           <nav class="w-side"><span>${icon('home')}홈</span><span>${icon('picture')}갤러리</span><hr><span>${icon('pc')}내 PC</span><span>${icon('net')}네트워크</span><span class="on">${art('penguin', 15)}Linux</span></nav>
           <div class="w-main"></div>
         </div>
-        <div class="w-foot"><span></span><em>터미널의 현재 위치를 따라가요</em></div>
+        <div class="w-foot"><span></span><em>두 번 누르면 쓸 수 있는 명령을 알려 줘요</em></div>
       </div>
     </section>`);
     this.note = new Notepad();
@@ -79,7 +79,7 @@ class WinExplorer {
   }
 
   pane(dir, items, titled, picked) {
-    const rows = items.map(({ n, path, state }) => `<div class="w-row ${state} ${n.name[0] === '.' ? 'hid' : ''} ${picked.has(path) ? 'sel' : ''}">
+    const rows = items.map(({ n, path, state }) => `<div class="w-row ${state} ${n.name[0] === '.' ? 'hid' : ''} ${picked.has(path) ? 'sel' : ''}" data-p="${esc(path)}">
       <span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name)}</b></span><span>${winDate(n.mtime)}</span><span>${winType(n)}</span><span>${n.dir ? '' : Math.ceil((n.size ?? utf8.encode(n.text).length) / 1024).toLocaleString() + 'KB'}</span></div>`).join('');
     return `<div class="w-pane">${titled ? `<p>${art('folder', 14)}${esc(dir)}</p>` : ''}
       <div class="w-row head"><span>이름</span><span>수정한 날짜</span><span>유형</span><span>크기</span></div>
@@ -87,7 +87,7 @@ class WinExplorer {
   }
   results({ hits }, { fs, cwd }) {
     const rows = hits.map((path) => ({ path, n: fs.at(path) })).filter((x) => x.n)
-      .map(({ path, n }) => `<div class="w-row found"><span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name || '/')}</b></span><span class="w-path">${esc(upOf(path))}</span></div>`).join('');
+      .map(({ path, n }) => `<div class="w-row found" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name || '/')}</b></span><span class="w-path">${esc(upOf(path))}</span></div>`).join('');
     return `<div class="w-pane"><div class="w-row head found"><span>이름</span><span>폴더 경로</span></div><div class="w-list">${rows || '<div class="w-empty">검색 조건과 일치하는 항목이 없습니다.</div>'}</div></div>`;
   }
   /* 명령이 읽거나 저장한 파일을 메모장으로 연다. 결과를 저장했으면 읽은 파일 대신 저장한 파일을 연다. */
@@ -296,7 +296,7 @@ class MobaFrame {
     const same = a.host === b.host && a.cwd === b.cwd;
     const who = Shell.who(world);
     const readable = can(b.fs.at(b.cwd), who, 4);
-    $('.m-list', this.el).innerHTML = `<div class="m-row"><span>${art('folder', 15)}..</span><span></span></div>` + (readable ? compareDir(b.cwd, same ? a : b, b, true) : []).map(({ n, state }) => (
-      `<div class="m-row ${state}"><span>${fileArt(n.name, n.dir, 15)}<b>${esc(n.name)}</b></span><span>${n.dir ? '' : Math.ceil(b.fs.size(n) / 1024).toLocaleString()}</span></div>`)).join('');
+    $('.m-list', this.el).innerHTML = `<div class="m-row" data-p="${esc(upOf(b.cwd))}"><span>${art('folder', 15)}..</span><span></span></div>` + (readable ? compareDir(b.cwd, same ? a : b, b, true) : []).map(({ n, path, state }) => (
+      `<div class="m-row ${state}" data-p="${esc(path)}"><span>${fileArt(n.name, n.dir, 15)}<b>${esc(n.name)}</b></span><span>${n.dir ? '' : Math.ceil(b.fs.size(n) / 1024).toLocaleString()}</span></div>`)).join('');
   }
 }

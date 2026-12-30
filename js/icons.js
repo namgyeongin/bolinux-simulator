@@ -30,10 +30,6 @@ const icon = (name, size = 16) => `<svg class="i i-${name}" width="${size}" heig
 const art = (id, w = 20, h = w) => `<svg class="art art-${id}" width="${w}" height="${h}" aria-hidden="true"><use href="#${id}"/></svg>`;
 
 /* 파일 이름에 맞는 그림 */
-const fileKind = (name) => {
-  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();
-  return { log: 'log', csv: 'csv', sh: 'sh', py: 'py', md: 'md', jpg: 'img', png: 'img', pdf: 'pdf', zip: 'zip', db: 'db', conf: 'conf' }[ext] || 'txt';
-};
 const fileArt = (name, dir, size = 20) => {
   if (dir) return art('folder', size);
   const kind = fileKind(name);

@@ -1,6 +1,24 @@
 // 모든 단계를 실제로 풀어 본다. test.mjs가 불러 쓴다.
 export default function testCourses({ app, check }) {
-  const { COURSES, Fs, Lesson, Shell, coach } = app;
+  const { COURSES, Fs, Lesson, Shell, coach, lineWords, outWords, sourceOf, waysFor } = app;
+
+  /* 긁은 글자의 뜻: 조각의 자리가 실제 글자와 맞고, 뜻이 깨지지 않는가 */
+  const sound = (text, words) => words.every((p) => text.slice(p.from, p.to) === p.word && p.note && !/undefined|null|NaN/.test(p.note) && (p.note.match(/`/g) || []).length % 2 === 0);
+  /* 폴더나 파일을 눌렀을 때 알려 주는 명령: 그대로 입력하면 정말 실행되는가 */
+  const tried = new Set();
+  const tryWays = (where, world) => {
+    const fs = Shell.fs(world);
+    const visit = (dir) => fs.list(fs.at(dir)).flatMap((n) => { const p = (dir === '/' ? '' : dir) + '/' + n.name; return [p, ...(n.dir ? visit(p) : [])]; });
+    for (const p of ['/', ...visit('/')]) {
+      for (const { cmd } of waysFor(world, p).ways) {
+        const key = `${where.split(' ')[0]} ${Shell.cwd(world)} ${cmd} ${fs.at(p).mode} ${fs.at(p).own}`;
+        if (tried.has(key)) continue;
+        tried.add(key);
+        const r = Shell.run(world, cmd);
+        if (r.code || r.sim || (r.need && r.need !== 'ask')) check(`${where} · ${p}에 알려 준 ${cmd}`, r.out.map((o) => o.s).join('') || r.need, '');
+      }
+    }
+  };
 
   for (const [id, course] of Object.entries(COURSES)) {
     for (const unit of course.units) {
@@ -13,6 +31,9 @@ export default function testCourses({ app, check }) {
             const r = Shell.run(world, line);
             if (r.follow) check(`${where} · 지켜볼 새 줄이 있다`, Shell.host(r.world).live?.[r.follow.path]?.length > 0, true);
             if (r.need || r.sim) check(`${where} · ${line} 실행`, r.need || r.sim, undefined);
+            const src = sourceOf(r);
+            const texts = r.out.filter((o) => o.fd === 1 || o.fd === 2).flatMap((o) => o.s.replace(/\x1b\[[\d;]*m/g, '').split('\n').slice(0, 30).map((text) => [text, outWords(text, src, o.fd === 2)]));
+            check(`${where} · ${line} 글자의 뜻`, [[line, lineWords(line)], ...texts].filter(([text, words]) => !sound(text, words)).map(([text]) => text).join(' / '), '');
             const c = coach(r);
             check(`${where} · ${line} 해설이 있다`, !!(c && c.title && c.text) && !/undefined|null|NaN/.test(c.title + c.text), true);
             log.push(r);
@@ -28,6 +49,7 @@ export default function testCourses({ app, check }) {
 
         if (step.demo) { play([step.demo]); return; }
         const first = play([]);
+        tryWays(where, first.world);
         check(`${where} · 시작하자마자 통과되지 않는다`, Lesson.judge(step, first.world, first.log).ok, false);
         const end = play(step.cmd ? [step.cmd] : step.answer);
         const result = Lesson.judge(step, end.world, end.log);

@@ -63,6 +63,8 @@ class Terminal {
     this.key.addEventListener('keydown', (e) => this.onKey(e));
     this.key.addEventListener('input', () => this.onInput());
     for (const type of ['keyup', 'select', 'focus', 'compositionupdate']) this.key.addEventListener(type, () => this.draw());
+    // 이미 고른 글자 위에서 다시 끌면 글자를 옮기지 않고 새로 고른다. 실제 터미널과 같다.
+    this.el.addEventListener('mousedown', (e) => { if (e.detail === 1 && !e.button && !e.shiftKey) getSelection().removeAllRanges(); });
     // 글자를 드래그해서 고르는 중이 아니면, 어디를 눌러도 입력할 수 있게 한다.
     this.el.addEventListener('mouseup', () => { if (getSelection().isCollapsed) this.focus(); });
     if (banner) this.screen.prepend(el(banner));
@@ -76,13 +78,16 @@ class Terminal {
     return ch ? Math.max(24, Math.floor(this.screen.clientWidth / ch)) : 80;
   }
 
-  /* ── 출력 ── */
+  /* ── 출력 ──
+   * 긁은 글자의 뜻을 찾을 수 있게 프롬프트(ps), 입력한 줄(in), 출력(out)을 나누어 담는다. */
   put(html) { this.live.insertAdjacentHTML('beforebegin', html); }
+  keep(value, end = '') { this.put(`<span class="ps">${this.prompt()}</span><span class="${this.mode === 'stdin' ? '' : 'in'}">${esc(value)}</span>${end}\n`); }
   print(fd, s) {
     if (fd === 'sim') return this.note(s);
     const lines = chunks(s);
     if (lines.length > KEEP_LINES) s = lines.slice(-KEEP_LINES).join('');
-    this.put(ansi(s));
+    this.put(`<span class="${{ 1: 'out', 2: 'out bad' }[fd] || ''}">${ansi(s)}</span>`);
+    this.live.previousSibling.src = this.src;
   }
   /* 실제 출력과 구분되는 시뮬레이터의 안내 */
   note(text) {
@@ -120,8 +125,9 @@ class Terminal {
 
   draw() {
     const { value, selectionStart: at } = this.key;
+    const end = Math.max(at + 1, this.key.selectionEnd); // 골라 둔 글자가 있으면 커서가 그만큼 넓어진다
     const buf = $('.buf', this.live);
-    buf.innerHTML = this.mode === 'follow' ? '<span class="cur"> </span>' : `${esc(value.slice(0, at))}<span class="cur">${esc(value[at] || ' ')}</span>${esc(value.slice(at + 1))}`;
+    buf.innerHTML = this.mode === 'follow' ? '<span class="cur"> </span>' : `${esc(value.slice(0, at))}<span class="cur">${esc(value.slice(at, end) || ' ')}</span>${esc(value.slice(end))}`;
     const cur = $('.cur', buf); // 한글 조합 창이 커서 옆에 뜨도록 입력 칸을 커서 자리로 옮긴다
     Object.assign(this.key.style, { left: cur.offsetLeft + 'px', top: cur.offsetTop + 'px' });
   }
@@ -129,7 +135,7 @@ class Terminal {
   /* ── 실행 ── */
   submit(value) {
     if (this.mode === 'ask') this.job.answers.push(value); // 답은 실행 결과에 포함되어 함께 출력된다
-    else this.put(this.prompt() + esc(value) + '\n');
+    else this.keep(value);
     if (this.mode === 'stdin') { this.job.typed += value + '\n'; return this.ready('stdin'); }
     if (this.mode === 'more') this.job.line += '\n' + value;
     if (this.mode === 'line') {
@@ -143,6 +149,7 @@ class Terminal {
     const { line, answers, stdin } = this.job;
     const res = this.host.run(line, { answers, stdin, cols: this.cols(), hist: this.hist });
     if (res.clear) this.clear();
+    this.src = sourceOf(res);
     let skip = this.job.shown; // y/n 질문에 답하면 처음부터 다시 계산하므로, 이미 보여준 글자는 건너뛴다
     for (const { fd, s } of res.out) {
       if (s.length > skip) this.print(fd, s.slice(skip));
@@ -206,7 +213,7 @@ class Terminal {
   }
 
   cancel() {
-    this.put(this.prompt() + esc(this.key.value) + '^C\n');
+    this.keep(this.key.value, '^C');
     this.ready();
     this.host.cancel();
   }
@@ -222,7 +229,8 @@ class Terminal {
     if (items.length > 1 && common === typed) {
       if (!again) { this.lastTab = true; return; }
       const list = columns(items.map((x) => ({ text: x.name + (x.dir ? '/' : ''), show: x.name + (x.dir ? '/' : '') })), this.cols());
-      this.put(this.prompt() + esc(value) + '\n' + esc(list));
+      this.keep(value);
+      this.put(esc(list));
       this.el.scrollTop = this.el.scrollHeight;
       return;
     }
@@ -230,6 +238,19 @@ class Terminal {
     this.key.value = left + value.slice(at);
     this.key.setSelectionRange(left.length, left.length);
     this.draw();
+  }
+
+  /* 말풍선에서 고른 명령을 입력 줄에 적어 둔다. 바꿔 적을 글자(pick)는 골라 두어서 바로 고쳐 쓸 수 있다. */
+  fill(line, pick) {
+    this.typing = null;
+    if (this.pager) this.closePager();
+    if (this.mode !== 'line') this.cancel();
+    this.key.value = line;
+    this.focus();
+    const at = pick ? line.lastIndexOf(pick) : line.length;
+    this.key.setSelectionRange(at, at + (pick || '').length);
+    this.draw();
+    this.el.scrollTop = this.el.scrollHeight;
   }
 
   /* 시연: 사람이 치는 것처럼 한 글자씩 입력하고 실행한다. */
@@ -258,7 +279,7 @@ class Terminal {
     this.timer = setInterval(() => {
       const d = new Date();
       const line = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${lines[i++ % lines.length]}\n`;
-      this.put(ansi(then ? Shell.run(this.host.world(), then, { stdin: line }).out.map((o) => o.s).join('') : line));
+      this.print(1, then ? Shell.run(this.host.world(), then, { stdin: line }).out.map((o) => o.s).join('') : line);
       this.draw();
       this.el.scrollTop = this.el.scrollHeight;
     }, 1600);
@@ -267,7 +288,8 @@ class Terminal {
   /* ── less ── */
   openPager({ title, text }) {
     const rows = text.replace(/\n$/, '').split('\n').flatMap((line) => fold(line, this.cols()));
-    const box = this.el.appendChild(el('<div class="pager" tabindex="-1"><pre></pre><span></span></div>'));
+    const box = this.el.appendChild(el('<div class="pager" tabindex="-1"><pre class="out"></pre><span></span></div>'));
+    $('pre', box).src = this.src;
     box.addEventListener('keydown', (e) => this.pagerKey(e));
     this.pager = { title, rows, at: 0, el: box };
     this.el.scrollTop = 0;

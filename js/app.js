@@ -180,7 +180,7 @@ class Lab {
     else this.show('b');
   }
   /* 명령을 실행하지 않을 때의 모습: 지금 어디에 있는지 보여준다. */
-  rest(say = '명령을 입력하면 무슨 일이 일어나는지 여기서 보여줘요.') {
+  rest(say = '명령을 입력하면 여기서 움직임으로 보여줘요. 폴더나 파일을 **누르면** 쓸 수 있는 명령을 알려 줘요.') {
     const now = snapOf(this.world);
     this.shot = { a: now, b: now, acts: [], name: '' };
     this.motion.load({ scenes: [(m, box) => treeScene(m, box, { a: now, b: now, target: this.step.target, title: `지금은 ${ticks(now.cwd)}에 있어요. ${say}` })] }, true);
@@ -307,7 +307,7 @@ class Lab {
 
   onClick(e) {
     const b = e.target.closest('[data-do], [data-view]');
-    if (!b) return;
+    if (!b) return this.ask(e);
     if (b.dataset.view) return this.toggle(b.dataset.view);
     ({
       undo: () => this.undo(),
@@ -319,13 +319,22 @@ class Lab {
     })[b.dataset.do]();
   }
 
+  /* 폴더나 파일을 누르면 쓸 수 있는 명령을 알려 준다. 모션그래픽에서는 한 번, 탐색기에서는 실제 창에서 열 때처럼 두 번 누른다. */
+  ask(e) {
+    const it = e.target.closest('[data-p]');
+    const inMotion = it?.closest('.mo-stage');
+    if (!it || (inMotion ? getComputedStyle(it).opacity === '0' : e.detail !== 2 && e.pointerType !== 'touch')) return;
+    const { clientX: x, clientY: y } = e;
+    showWays(this.world, it.dataset.p, inMotion ? it.getBoundingClientRect() : { left: x, right: x, top: y - 6, bottom: y + 6 }, (line, pick) => this.term.fill(line, pick));
+  }
+
   /* 방금 실행한 명령의 해설. 명령을 치는 사람의 눈이 머무는 터미널 바로 아래에 두고, 매번 새로 그려서 바뀐 것이 눈에 띄게 한다. */
   say(c) {
     this.said = c;
     const box = $('.coach', this.desk);
     box.className = `coach ${c ? c.tone : ''}`;
     box.innerHTML = `${c ? '<i></i>' : ''}${art('penguin', 38, 41)}<div>${c ? `<h2>${icon({ ok: 'check', info: 'bulb', bad: 'search' }[c.tone], 16)}<span>${rich(c.title)}</span></h2><p>${rich(c.text)}</p>`
-      : '<p>명령을 입력하면 무슨 일이 일어났는지 여기서 알려 드려요.</p>'}</div>`;
+      : '<p>명령을 입력하면 무슨 일이 일어났는지 여기서 알려 드려요. 터미널의 글자가 궁금할 때는 <b>마우스로 긁어 보세요.</b> 무슨 뜻인지 알려 드려요.</p>'}</div>`;
   }
 
   drawGuide() {
@@ -413,7 +422,7 @@ class Lab {
   }
   freeHtml() {
     const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id'], '서버': this.course.env === 'moba' ? ['hostname', 'ssh', 'df', 'du'] : [], '화면': ['clear', 'history', 'help'] };
-    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p>${Object.entries(groups).filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
+    return `<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p>${Object.entries(groups).filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2><dl>${l.map((n) => `<dt><code>${n}</code></dt><dd>${CMDS[n].ko}</dd>`).join('')}</dl>`).join('')}<p class="fine">명령 뒤에 <code>--help</code>를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.</p>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }
@@ -529,6 +538,7 @@ let page = null;
 function route() {
   const [, id, u, s] = location.hash.split('/');
   page?.destroy();
+  bubble.hidePopover();
   const course = Object.hasOwn(COURSES, id || '') && COURSES[id];
   if (course && u === 'free') page = new Lab(id, -1, 0);
   else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);

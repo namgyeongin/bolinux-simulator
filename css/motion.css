@@ -8,7 +8,8 @@
 
 .mo-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; container-type: inline-size; background: radial-gradient(#d8d3e5 1px, transparent 1.3px) 0 0 / 22px 22px, linear-gradient(108deg, #fff3ec, #f8f3fb 46%, #edf3ff); }
 .scene, .mo-stage > .fx { position: absolute; inset: 0; }
-.scene { opacity: 0; transition: opacity .3s; } .scene.on { opacity: 1; }
+.scene { opacity: 0; transition: opacity .3s; } .scene.on { opacity: 1; } .scene:not(.on), .pen, .goal { pointer-events: none; }
+.lab .mo-stage [data-p] { cursor: pointer; } .lab .mo-stage :is(.nd, .chip, .lr, .perm header)[data-p]:hover { background: #fff6dc; } .lab .fc[data-p]:hover { border-color: #e0a63b; }
 .mo-stage > .fx { pointer-events: none; z-index: 5; overflow: hidden; }
 .fast, .fast * { transition: none !important; }
 

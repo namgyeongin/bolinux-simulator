@@ -4,7 +4,7 @@
 
 .slot { position: relative; flex: 1; min-height: 0; }
 .term { position: absolute; inset: 0; padding: 8px 10px; overflow-y: scroll; background: var(--tbg); color: var(--tfg); --bar: #ffffff40; font: 400 15px/1.36 var(--mono); word-break: normal; cursor: text; }
-.term .screen { white-space: pre-wrap; word-break: break-all; }
+.term .screen, .pager pre { white-space: pre-wrap; word-break: break-all; user-select: text; }
 .term b { font-weight: 700; }
 .a1 { font-weight: 700; }
 .a31 { color: var(--t1); } .a32 { color: var(--t2); } .a34 { color: var(--t4); } .a35 { color: var(--t5); } .a36 { color: var(--t6); }

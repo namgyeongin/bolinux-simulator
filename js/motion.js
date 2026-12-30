@@ -237,7 +237,7 @@ class FolderMap {
         kids.push(tray);
       }
       if (ghost && ghost.dir === path) kids.push(add(ghost.dir + '/?', `<div class="nd ghost"><b>${esc(ghost.name)}</b><em>?</em></div>`));
-      return add(path, `<div class="nd">${art('folder', 23)}<b>${esc(nameOf(path))}</b>${path === '/' ? '<em>맨 위</em>' : ''}</div>`, kids);
+      return add(path, `<div class="nd" data-p="${esc(path)}">${art('folder', 23)}<b>${esc(nameOf(path))}</b>${path === '/' ? '<em>맨 위</em>' : ''}</div>`, kids);
     };
     const root = grow('/');
 
@@ -538,10 +538,10 @@ function flowScene(m, box, { pipe }) {
   const cards = [];
   if (src && (src.paths[0] || src.lines.length)) {
     const [path] = src.paths;
-    cards.push({ kind: 'file', name: !path ? '키보드 입력' : src.paths.length > 1 ? `파일 ${src.paths.length}개` : nameOf(path), art: path ? fileArt(nameOf(path), false, 18) : icon('screen', 15), lines: src.lines });
+    cards.push({ kind: 'file', path: src.paths.length === 1 && path, name: !path ? '키보드 입력' : src.paths.length > 1 ? `파일 ${src.paths.length}개` : nameOf(path), art: path ? fileArt(nameOf(path), false, 18) : icon('screen', 15), lines: src.lines });
   }
   pipe.forEach((t, i) => cards.push(i < pipe.length - 1 ? { kind: 'mid', name: '중간 결과', art: icon('motion', 15), lines: bare(t.out) }
-    : { kind: sink ? 'file to' : 'screen', name: sink ? nameOf(sink.path) : '화면', art: sink ? fileArt(nameOf(sink.path), false, 18) : icon('screen', 15), lines: bare(t.out) }));
+    : { kind: sink ? 'file to' : 'screen', path: sink && sink.path, name: sink ? nameOf(sink.path) : '화면', art: sink ? fileArt(nameOf(sink.path), false, 18) : icon('screen', 15), lines: bare(t.out) }));
 
   const big = !sink && last.name === 'wc' && cards.at(-1).lines.length === 1; // 숫자 하나는 크게 보여준다
   let spare = Math.max(cards.length * 2, Math.floor((box.clientHeight - 16 - pipe.length * 46 - cards.length * 41) / 20) - (big ? 2 : 0));
@@ -566,7 +566,7 @@ function flowScene(m, box, { pipe }) {
       const text = by.words.map((w) => w.raw).join(' ');
       flow.append(c.pipe = el(`<div class="fp"><span class="badge"><b>${esc(text.length > 38 ? text.slice(0, 37) + '…' : text)}</b></span></div>`));
     }
-    flow.append(c.el = el(`<div class="fc ${c.kind} ${big && k === cards.length - 1 ? 'big' : ''}"><header>${c.art}<b>${esc(c.name)}</b>${c.kind === 'mid' ? '<small>화면에는 안 보여요</small>' : ''}<em>${paged && k ? '한 화면' : `<span>${k ? 0 : c.lines.length.toLocaleString()}</span>줄`}</em></header>
+    flow.append(c.el = el(`<div class="fc ${c.kind} ${big && k === cards.length - 1 ? 'big' : ''}" ${c.path ? `data-p="${esc(c.path)}"` : ''}><header>${c.art}<b>${esc(c.name)}</b>${c.kind === 'mid' ? '<small>화면에는 안 보여요</small>' : ''}<em>${paged && k ? '한 화면' : `<span>${k ? 0 : c.lines.length.toLocaleString()}</span>줄`}</em></header>
       <div class="fl">${past.map((x) => `<div class="ln old">${esc(x)}</div>`).join('')}${c.rows.map((i) => (i === null ? '<div class="ln gap">⋯</div>' : row(c.lines[i], i, c.act && c.act.re))).join('') || '<div class="ln gap none">(내용 없음)</div>'}</div></div>`));
     c.total = $('em span', c.el);
     if (k || !inputs[0]) { c.el.classList.add('wait'); $$('.ln:not(.old)', c.el).forEach((x) => { x.style.opacity = 0; }); }
@@ -662,7 +662,7 @@ const ROLES = [['u', '소유자', 6], ['g', '그룹', 3], ['o', '그 외', 0]];
 function permCard({ path, dir, own, grp, mode }) {
   const letters = ROLES.map(([k, , at]) => `<b class="${k}">${rwx(mode >> at)}</b>`).join('');
   const rows = ROLES.map(([k, label, at]) => `<div class="pr ${k}"><span class="pw">${label}<b>${esc({ u: own, g: grp, o: '나머지 모두' }[k])}</b></span>${[4, 2, 1].map((v) => `<span class="bit ${(mode >> at) & v ? 'on' : ''}" data-v="${v}">${{ 4: 'r', 2: 'w', 1: 'x' }[v]}</span>`).join('')}<span class="sum">${(mode >> at) & 7}</span></div>`).join('');
-  return el(`<div class="perm"><header>${fileArt(nameOf(path), dir, 30)}<b>${esc(nameOf(path))}</b><code><i>${dir ? 'd' : '-'}</i>${letters}</code></header>
+  return el(`<div class="perm"><header data-p="${esc(path)}">${fileArt(nameOf(path), dir, 30)}<b>${esc(nameOf(path))}</b><code><i>${dir ? 'd' : '-'}</i>${letters}</code></header>
     <div class="pr head"><span></span><span>읽기<em>4</em></span><span>쓰기<em>2</em></span><span>실행<em>1</em></span><span>합계</span></div>${rows}</div>`);
 }
 
@@ -754,8 +754,9 @@ function permScene(m, box, { t, title, kind }) {
 /* ls -l 의 권한 글자 읽는 법 */
 function listPerm(m, wrap, t) {
   const rows = t.out.replace(/\x1b\[[\d;]*m/g, '').split('\n').map((l) => /^([-d])(...)(...)(...) +\d+ (\S+) +(\S+) .*? [A-Z][a-z]{2} +\d+ +[\d:]+ (.+)$/.exec(l)).filter((r) => r && !/^\.\.?$/.test(r[7])).slice(0, 6);
+  const { path: dir, one } = t.acts.find((x) => x.k === 'list');
   const table = wrap.appendChild(el(`<div class="lp"><div class="lr head"><span></span><span class="k">종류</span><span class="u">소유자</span><span class="g">그룹</span><span class="o">그 외</span><span class="n">소유자 · 그룹</span></div>${rows.map(([, d, u, g, o, own, grp, name]) => (
-    `<div class="lr"><span>${fileArt(name, d === 'd', 20)}<b>${esc(name)}</b></span><code class="k">${d}</code><code class="u">${u}</code><code class="g">${g}</code><code class="o">${o}</code><span class="n">${esc(own)} · ${esc(grp)}</span></div>`)).join('')}</div>`));
+    `<div class="lr" data-p="${esc(one ? dir : joinOf(dir, name))}"><span>${fileArt(name, d === 'd', 20)}<b>${esc(name)}</b></span><code class="k">${d}</code><code class="u">${u}</code><code class="g">${g}</code><code class="o">${o}</code><span class="n">${esc(own)} · ${esc(grp)}</span></div>`)).join('')}</div>`));
   const light = (...keys) => () => { table.dataset.on = keys.join(' '); return Promise.all(keys.flatMap((k) => $$(`.lr:not(.head) .${k}`, table)).map((x) => m.pulse(x))); };
   return [
     { say: '`ls -l`의 맨 앞 열 글자는 권한이에요. 끊어서 읽어 볼게요.', run: () => m.pop(table) },

@@ -217,6 +217,17 @@ code u { text-decoration: none; white-space: nowrap; }
 .coach > i ~ .art { animation: hop .55s cubic-bezier(.3, 1.5, .5, 1); } .coach > i ~ div { animation: rise .32s; } @keyframes hop { 35% { transform: translateY(-9px) rotate(-7deg); } 70% { transform: translateY(1px); } }
 .lab[data-guide=off] .coach { display: none; }
 
+/* 말풍선: 긁은 글자의 뜻, 누른 폴더나 파일에 쓸 수 있는 명령 */
+.bubble { position: fixed; inset: auto; margin: 0; padding: 0; width: max-content; max-width: min(440px, 100vw - 16px); border: 1.5px solid #cfc9de; border-radius: 16px; background: #fff; color: var(--ink); box-shadow: 0 2px 6px #1d1b2614, 0 26px 54px -20px #1d1b2699; overflow: visible; font-size: 14px; line-height: 1.6; }
+.bubble:popover-open { animation: rise .2s cubic-bezier(.22, .8, .24, 1); }
+.bubble::before { content: ''; position: absolute; left: calc(var(--tail) - 7px); top: -8px; width: 13px; height: 13px; border: solid #cfc9de; border-width: 1.5px 0 0 1.5px; border-radius: 3px 0; background: #fff; rotate: 45deg; } .bubble.up::before { top: auto; bottom: -8px; rotate: 225deg; }
+.bubble > div { position: relative; max-height: min(66vh, 560px); padding: 14px 16px; border-radius: 15px; background: #fff; overflow-y: auto; }
+.b-words { display: grid; grid-template-columns: fit-content(170px) minmax(0, 1fr); gap: 8px 12px; align-items: baseline; } .b-words dt code { background: #300a24; color: #fff; font-weight: 600; } .b-words dd { color: var(--ink2); } .b-words dd b { color: var(--ink); font-weight: 650; }
+.bubble header { display: flex; align-items: center; gap: 10px; } .bubble header div { min-width: 0; line-height: 1.4; } .bubble header b { display: block; font-size: 15.5px; } .bubble header span { font-size: 13px; color: var(--ink3); }
+.b-ways { margin-top: 10px; } .b-ways button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 18px; width: 100%; padding: 6px 7px 6px 9px; border-radius: 9px; text-align: left; } .b-ways button:hover { background: #f3f1f8; } .b-ways code { justify-self: end; background: #f6ebf5; color: var(--plum); font-weight: 600; text-align: right; } .b-ways .warn code { background: #fdeaed; color: var(--red); }
+.b-tip { margin-top: 9px; padding-top: 9px; border-top: 1px dashed #dcd8e6; font-size: 13px; color: var(--ink2); } .b-tip.red { color: var(--red); } .b-tip + .b-tip { border: 0; margin-top: 0; padding-top: 3px; }
+.bubble footer { margin-top: 10px; font-size: 12.5px; text-align: left; }
+
 /* 앞뒤 단계: 번호와 제목을 함께 적어 누르면 어디로 가는지 미리 알 수 있다 */
 .g-nav { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid #eeecf3; }
 .g-nav a { min-width: 0; padding: 7px 11px 8px; border: 1px solid var(--line); border-radius: 11px; line-height: 1.38; transition: border-color .15s, background .15s; }
