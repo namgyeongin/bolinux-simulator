@@ -1,5 +1,5 @@
 'use strict';
-/* 개발자용 실습: 개발 서버(dev01)에 VS Code로 접속해 코드를 만들고, 찾고, 실행하고, 정리한다. 구조 설명은 basic.js에 있다. */
+/* 개발환경 실습: 개발 서버(dev01)에 VS Code로 접속해 코드를 만들고, 찾고, 실행하고, 정리한다. 구조 설명은 basic.js에 있다. */
 
 const SHOP = {
   src: {
@@ -19,7 +19,12 @@ const DEV = '/home/dev/shop';
 const lacking = (x, names, dir) => names.filter((n) => x.node(`/home/dev/coupon/${n}`)?.dir !== dir); // 뼈대에서 아직 빠진 것
 
 COURSES.dev = {
-  name: '개발자용 실습', env: 'vscode', user: 'dev', root: DEV,
+  name: '개발환경 실습', env: 'vscode', user: 'dev', root: DEV,
+  card: {
+    when: '서버에서 코드를 만든다면', color: '#2060e0', tags: ['VS Code', '개발 서버 dev01'],
+    text: '개발 서버에 VS Code로 접속해 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.',
+    show: ['ls', 'grep -rn TODO src', './build.sh'],
+  },
   hosts: { dev01: { bash: 'bash', users: { root: ['root'], dev: ['dev', 'sudo', 'team'], minsu: ['minsu', 'team'] } } },
   free: { cwd: DEV, home: { shop: { ...SHOP, 'build.sh': F(SHOP['build.sh'].$text, { mode: 0o775 }) } } },
   units: [

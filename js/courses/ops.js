@@ -1,5 +1,5 @@
 'use strict';
-/* 운영자용 실습: MobaXterm으로 운영·테스트·개발 서버에 접속해 상태를 확인하고 원인을 찾는다. 구조 설명은 basic.js에 있다.
+/* 운영환경 실습: MobaXterm으로 운영·테스트·개발 서버에 접속해 상태를 확인하고 원인을 찾는다. 구조 설명은 basic.js에 있다.
  * 과정의 중심은 '어느 서버에, 누구 계정으로, 어디에서, 무엇을 하려는가'를 먼저 확인하는 습관이다. */
 
 const GB = 1024 ** 3;
@@ -34,7 +34,12 @@ const checkedFirst = (x) => {
 const CHECK_FIRST = { t: '무엇이든 바꾸기 전에 `hostname`으로 서버 확인하기', ok: checkedFirst, now: (x) => (checkedFirst(x) === false ? `서버를 확인하지 않고 바꿨어요. ${RESET}` : '') };
 
 COURSES.ops = {
-  name: '운영자용 실습', env: 'moba', user: 'ops', tabs: ['prod01', 'dev01', 'test01'],
+  name: '운영환경 실습', env: 'moba', user: 'ops', tabs: ['prod01', 'dev01', 'test01'],
+  card: {
+    when: '실제 서버를 돌본다면', color: '#c2410c', tags: ['MobaXterm', '운영·개발·테스트 서버'],
+    text: '실제 고객이 쓰는 서버에 MobaXterm으로 접속해요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.',
+    show: ['hostname', 'cd /app/logs', 'tail -n 100 app.log | grep ERROR'],
+  },
   hosts: Object.fromEntries(['prod01', 'dev01', 'test01'].map((name) => [name, {
     bash: '-bash',
     users: { root: ['root'], ops: ['ops', 'deploy'], app: ['app'] },

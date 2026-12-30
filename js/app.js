@@ -7,23 +7,28 @@ const saved = () => { try { return JSON.parse(localStorage.getItem('linux-cli-la
 const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...saved() };
 const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
 
+/* 서비스 이름: '보다 + 리눅스', 눈으로 보는 리눅스. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
+const BRAND = ['보리눅스', '눈으로 보는 리눅스'];
 const GUI_LABEL = { ubuntu: 'Windows 화면', vscode: '프로젝트 탐색기', moba: '원격 탐색기' };
 const kindOf = (s) => (s.free ? '자유 실습' : s.demo ? '개념' : s.cmd ? '따라 하기' : s.solo ? '독립 실습' : '미션');
 const linkOf = (id, u, s) => `#/${id}/${u + 1}/${s + 1}`;
 /* 단계 번호: 7단원의 두 번째 단계는 7-2. 종합 미션처럼 번호가 없는 단원은 이름을 그대로 쓴다. */
 const noOf = ({ no }, s) => (/^\d/.test(no) ? `${Number(no)}-${s + 1}` : no);
 const snapOf = (w) => ({ fs: Shell.fs(w), cwd: Shell.cwd(w), host: Shell.sess(w).host, user: Shell.sess(w).user });
+/* 실습 번호: COURSES에 담긴 순서 그대로 1, 2, 3 … */
+const rankOf = (id) => Object.keys(COURSES).indexOf(id) + 1;
 const pathOf = (w) => w.tabs[w.tab].stack.map((s) => s.host); // 거쳐 온 서버들
 
 /* 단원 목록: 홈과 실습 화면의 메뉴가 함께 쓴다. 누르면 아직 마치지 않은 첫 단계로 간다. now는 지금 보고 있는 단원 */
 const keysOf = (id, u) => COURSES[id].units[u].steps.map((_, s) => `${id}/${u + 1}/${s + 1}`);
+const allOf = (id) => COURSES[id].units.flatMap((_, u) => keysOf(id, u));
 const doneIn = (keys) => keys.filter((k) => store.done[k]).length;
 const badgeOf = ({ no }) => (/^\d/.test(no) ? no : '★');
 const unitList = (id, now) => `<ol class="units">${COURSES[id].units.map((x, u) => {
   const keys = keysOf(id, u);
   const n = doneIn(keys);
   const all = n === keys.length;
-  return `<li><a href="${linkOf(id, u, all ? 0 : keys.findIndex((k) => !store.done[k]))}" class="${all ? 'done' : ''}" ${u === now ? 'aria-current="page" autofocus' : ''}><i>${all ? icon('check', 14) : badgeOf(x)}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small style="--p:${(n / keys.length) * 100}%">${n}/${keys.length}</small></a></li>`;
+  return `<li><a href="${linkOf(id, u, all ? 0 : keys.findIndex((k) => !store.done[k]))}" class="${all ? 'done' : ''}" ${u === now ? 'aria-current="page" autofocus' : ''}><i>${all ? icon('check', 14) : badgeOf(x)}</i><span><b>${x.name}</b><em>${x.sum}</em></span><small style="--p:${(n / keys.length) * 100}%" title="실습 ${keys.length}개 중 ${n}개 완료">${n}/${keys.length}</small></a></li>`;
 }).join('')}</ol>`;
 
 /* 프롬프트: Ubuntu는 전체 경로를, 운영 서버(RHEL 계열)는 현재 폴더 이름만 보여준다. */
@@ -61,7 +66,7 @@ class Lab {
     this.el = el(`<div class="lab ${course.env}">
       <header class="bar">
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
-        <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
+        <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
         <nav class="steps" aria-label="단계">${u < 0 ? '' : unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}"></a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 리눅스에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
@@ -93,10 +98,10 @@ class Lab {
     const box = $('.menu', this.el);
     box.addEventListener('beforetoggle', (e) => {
       if (e.newState !== 'open') return;
-      const keys = course.units.flatMap((_, i) => keysOf(id, i));
+      const keys = allOf(id);
       const r = $('.where', this.el).getBoundingClientRect();
       box.style.cssText = `--x:${r.left}px;--y:${r.bottom + 7}px`;
-      box.innerHTML = `<p><b>${course.name}</b><span>${keys.length}단계 중 ${doneIn(keys)}단계 완료</span></p>${unitList(id, u)}<footer><a href="#/${id}/free" ${u < 0 ? 'aria-current="page" autofocus' : ''}>${icon('screen', 15)}자유 실습</a><a href="#/">${icon('home', 15)}다른 과정 고르기</a></footer>`;
+      box.innerHTML = `<p><b>${rankOf(id)}. ${course.name}</b><span>실습 ${keys.length}개 중 ${doneIn(keys)}개 완료</span></p>${unitList(id, u)}<footer><a href="#/${id}/free" ${u < 0 ? 'aria-current="page" autofocus' : ''}>${icon('screen', 15)}자유 실습</a><a href="#/">${icon('home', 15)}다른 실습 고르기</a></footer>`;
     });
     box.addEventListener('click', (e) => { if (e.target.closest('a')) box.hidePopover(); });
     box.addEventListener('keydown', (e) => {
@@ -413,10 +418,9 @@ class Lab {
 /* ── 홈 ──────────────────────────────────────────────────── */
 
 /* 실제 화면 부품으로 만든 과정 미리 보기. 정해 둔 크기로 그린 다음 카드에 맞게 줄인다. */
-function preview(id, lines, view = {}) {
+function preview(id, lines) {
   const course = COURSES[id];
-  const unit = { ...course.free, ...view };
-  let world = Lesson.start(course, unit, {});
+  let world = Lesson.start(course, course.free, {});
   const frame = makeFrame(course, { world, onTab() {} });
   const terms = world.tabs.map((tab, i) => new Terminal({ world: () => world, prompt: () => promptOf({ ...world, tab: i }), run: (line, io) => { const r = Shell.run(world, line, { ...io, cols: 80 }); world = r.world; return r; } }, course.env === 'moba' ? sshBanner(tab.stack[0].host, course.user) : ''));
   frame.attach(terms);
@@ -432,23 +436,37 @@ function preview(id, lines, view = {}) {
 
 class Home {
   constructor() {
-    const total = (id) => COURSES[id].units.flatMap((_, u) => keysOf(id, u));
-    const card = (id, cls, title, text, tags) => `<article class="course ${cls}" data-id="${id}"><div class="c-shot"></div><div class="c-text"><h2>${title}</h2><p>${text}</p><ul class="tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>${unitList(id)}<a class="free" href="#/${id}/free">${icon('screen', 15)}자유 실습</a></div></article>`;
+    const ids = Object.keys(COURSES);
     const going = store.last && store.last !== '#/';
+    const mark = (id) => `<i style="--c:${COURSES[id].card.color}">${rankOf(id)}</i>`;
     const ways = [
       ['c', '개념', '짧은 설명을 읽고 **시연 보기**를 눌러요. 명령이 하는 일을 먼저 눈으로 봐요.', `<span class="main">${icon('play', 14)}시연 보기</span>`],
       ['g', '따라 하기', '적힌 명령을 터미널에 그대로 입력하고, 나온 결과를 어떻게 읽는지 배워요.', '<code><u>$</u> pwd</code>'],
       ['m', '미션', '할 일을 보고 명령을 스스로 골라요. 해내면 저절로 체크되고, 막히면 힌트를 봐요.', `<ol><li class="ok"><i>${icon('check', 14)}</i>폴더 만들기</li><li><i>2</i>사진 옮기기</li></ol>`],
       ['m', '독립 실습', '보조 화면 없이 터미널만 보고 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
     ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
+    const road = ids.map((id) => `<li><button data-to="${id}">${mark(id)}<b>${COURSES[id].name}</b><span>${COURSES[id].card.when}</span></button></li>`).join('');
+    const free = ids.map((id) => {
+      const { name, card, free: unit } = COURSES[id];
+      return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(COURSES[id], unit, {}))}<u></u></code><span><b>${name.replace(' 실습', '')}</b>${card.tags.join(' · ')}</span></a></li>`;
+    }).join('');
+    const cards = ids.map((id) => {
+      const { name, card, units } = COURSES[id];
+      const keys = allOf(id);
+      const n = doneIn(keys);
+      return `<article class="course ${card.wide ? 'wide' : ''}" data-id="${id}"><div class="c-shot"></div><div class="c-text">
+        <h2>${mark(id)}${name}</h2><p>${card.text}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <p class="prog" style="--p:${(n / keys.length) * 100}%"><span>${units.length}개 단원에 실습 ${keys.length}개</span><b>${n ? `${n}개 완료` : '아직 시작 전'}</b></p>${unitList(id)}</div></article>`;
+    }).join('');
 
     this.el = el(`<div class="front">
       <header class="hero">
         <div class="h-text">
-          <p class="brand">${art('penguin', 30, 33)}리눅스 CLI 실습 시뮬레이터</p>
-          <h1>명령 한 줄이<br>무슨 일을 하는지<br>눈으로 보여드려요</h1>
-          <p>터미널에 직접 입력하면 바로 옆에서 움직임으로 확인해요. 설치할 것도, 망가질 것도 없어요.</p>
-          <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '이어서 하기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a href="#courses">과정 둘러보기</a></p>
+          <p class="brand">${art('penguin', 34, 37)}<b>${BRAND[0]}</b><span>${BRAND[1]}</span></p>
+          <h1>까만 화면 앞에서<br>멈칫했던 당신에게</h1>
+          <p>겁이 났던 건 당신 탓이 아니에요. 무슨 일이 일어나는지 보이지 않았을 뿐이에요. 이제 명령을 한 줄 칠 때마다 바로 옆에서 눈으로 보여 드릴게요. 한 줄씩 같이 가요.</p>
+          <ul class="calm">${['코딩을 몰라도 괜찮아요', '설치할 것이 없어요', '틀려도 망가지지 않아요'].map((x) => `<li>${icon('check', 14)}${x}</li>`).join('')}</ul>
+          <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '이어서 하기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
         </div>
         <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(COURSES.basic, {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
@@ -456,25 +474,24 @@ class Home {
         <h2 class="sec">이렇게 배워요</h2>
         <ol class="ways">${ways}</ol>
         <h2 class="sec">어떤 실습을 할까요?</h2>
-        ${card('basic', 'wide', '기초 실습', '터미널이 처음이라면 여기서 시작하세요. 익숙한 Windows 탐색기와 나란히 보면서 1단계부터 7단계까지 차근차근 익혀요.', ['Ubuntu 터미널', 'Windows 탐색기', `${total('basic').length}단계`])}
-        <div class="pair">
-          ${card('dev', '', '개발자용 실습', '개발 서버에 VS Code로 접속해 프로젝트를 만들고, 코드를 찾고, 스크립트를 실행하고, 결과물을 정리해요.', ['VS Code', '개발 서버 dev01', `${total('dev').length}단계`])}
-          ${card('ops', '', '운영자용 실습', '실제 고객이 쓰는 서버에 MobaXterm으로 접속해요. 어느 서버인지 확인하고, 로그와 디스크를 살펴 원인을 찾아요.', ['MobaXterm', '운영·개발·테스트 서버', `${total('ops').length}단계`])}
-        </div>
-        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 이 브라우저에만 저장돼요. ${doneIn(['basic', 'dev', 'ops'].flatMap(total)) ? '<button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
+        <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
+        <ol class="road">${road}</ol>
+        <section class="play"><div><h3>자유 실습</h3><p>정답도 목표도 없는 연습장이에요. 궁금한 명령을 마음껏 쳐 보세요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어디에서 쳐 볼까요?</h4><ul>${free}</ul></div></section>
+        <div class="cards">${cards}</div>
+        <footer><p>여기서 실행한 명령은 브라우저 안의 가상 리눅스에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
     </div>`);
     this.motion = new Motion({ end: () => this.next() });
     $('.h-show', this.el).append(this.motion.el);
-    $('.cta a:last-child', this.el).addEventListener('click', (e) => { e.preventDefault(); $('#courses').scrollIntoView({ behavior: 'smooth' }); });
-    $('[data-do=forget]', this.el)?.addEventListener('click', () => { if (confirm('모든 단계의 완료 표시를 지울까요?')) { store.done = {}; store.last = ''; save(); route(); } });
+    this.el.addEventListener('click', (e) => {
+      const to = e.target.closest('[data-to]')?.dataset.to;
+      if (to) $(`[data-id=${to}]`, this.el).scrollIntoView({ behavior: 'smooth' });
+      if (e.target.closest('[data-do=forget]') && confirm('모든 실습의 완료 표시를 지울까요?')) { store.done = {}; store.last = ''; save(); route(); }
+    });
   }
 
   begin() {
-    const put = (id, box) => $(`[data-id=${id}] .c-shot`, this.el).append(box);
-    put('basic', preview('basic', ['pwd', 'ls', 'cat memo.txt', 'cd docs', 'ls -l'], { cwd: '/home/user' }));
-    put('dev', preview('dev', ['ls', 'grep -rn TODO src', './build.sh']));
-    put('ops', preview('ops', ['hostname', 'cd /app/logs', 'tail -n 100 app.log | grep ERROR']));
+    for (const [id, { card }] of Object.entries(COURSES)) $(`[data-id=${id}] .c-shot`, this.el).append(preview(id, card.show));
     this.world = Lesson.start(COURSES.basic, COURSES.basic.free, {});
     this.i = 0;
     this.alive = true;
@@ -513,7 +530,7 @@ function route() {
   else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);
   else page = new Home();
   if (page instanceof Lab) { store.last = location.hash; save(); }
-  document.title = `${page.step ? page.step.title + ' · ' : ''}리눅스 CLI 실습 시뮬레이터`;
+  document.title = page.step ? `${page.step.title} · ${BRAND[0]}` : BRAND.join(' · ');
   $('#app').replaceChildren(page.el);
   scrollTo(0, 0);
   page.begin();

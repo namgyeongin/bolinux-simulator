@@ -1,7 +1,8 @@
 'use strict';
-/* 기초 실습 1~7단계
+/* 기초 실습: 명령어가 처음인 사람을 위한 일곱 단원과 종합 미션
  *
- * 과정: { name, env 화면 종류, user, hosts, units }
+ * 과정: { name, card 홈의 소개, env 화면 종류, user, hosts, units }  번호는 index.html에서 불러온 순서대로 저절로 붙는다.
+ * card: { when 누가 고르면 좋은가, text 배우는 내용, tags 쓰는 화면, show 미리 보기에서 칠 명령, color, wide 한 줄을 다 쓰는 카드인가 }
  * 단원: { no, name, sum, home 홈 폴더 내용, fs 최상위 폴더 추가, steps }  home·fs·cwd는 단계마다 다시 정할 수 있다.
  * free: 자유 실습에서 쓸 폴더 내용
  * 단계는 세 종류이고, 글 안의 `코드`와 **강조**는 화면에서 꾸며진다.
@@ -38,6 +39,11 @@ const jpgs = (x, dir) => x.names(`/home/user/${dir}`).filter((n) => n.endsWith('
 
 COURSES.basic = {
   name: '기초 실습', env: 'ubuntu', user: 'user',
+  card: {
+    when: '터미널이 처음이라면', color: '#93318a', wide: true, tags: ['Ubuntu 터미널', 'Windows 탐색기'],
+    text: '여기서 시작하세요. 익숙한 Windows 탐색기와 나란히 보면서, 폴더 이동부터 권한까지 한 단원씩 익혀요.',
+    show: ['pwd', 'ls', 'cat memo.txt', 'cd docs', 'ls -l'],
+  },
   hosts: { ubuntu: { bash: 'bash', users: { root: ['root'], user: ['user', 'sudo', 'team'], minsu: ['minsu', 'team'], jiwoo: ['jiwoo'] } } },
   free: {
     home: {
@@ -549,7 +555,7 @@ COURSES.basic = {
 
     /* ───────────────────────── 종합 ───────────────────────── */
     {
-      no: '종합', name: '혼자서 끝까지', sum: '1~7단계를 모두 사용하는 마지막 미션',
+      no: '종합', name: '혼자서 끝까지', sum: '01~07을 모두 사용하는 마지막 미션',
       home: {},
       fs: { srv: { shop: {
         web: { 'index.html': '<h1>shop</h1>\n', 'style.css': 'body {}\n' },
