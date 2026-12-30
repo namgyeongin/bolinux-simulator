@@ -951,7 +951,7 @@ const CMDS = {
         if (n.dir && !c.may(n, 4)) code = c.fail(`du: cannot read directory '${show}': ${ERR.EACCES}`);
         else if (n.dir) for (const k of c.fs.list(n)) sum += visit(k, (show.endsWith('/') ? show : show + '/') + k.name, depth + 1);
         if (depth === 0 || ((n.dir || o.a) && depth <= max)) {
-          rows.push({ path: show, size: sum });
+          rows.push({ path: show, at: c.path(n.ino), size: sum });
           c.out(`${size(sum)}\t${show}\n`);
         }
         return sum;

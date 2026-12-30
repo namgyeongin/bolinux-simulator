@@ -174,7 +174,9 @@ class Runner {
   pipe(cmds) {
     let stdin = null; // null이면 키보드(터미널)
     // 명령별 기록: out 표준 출력, err 표준 오류, put 표준 출력이 향한 곳에 실제로 쓰인 글, piped 파이프로 넘어간 글, errTo 오류 글이 간 곳, why 처음 난 오류의 원인, help 명령을 실행하지 않고 도움말만 보여줬는가
-    const traces = Object.assign([], { a: this.snap() });
+    // 묶음 전체의 기록: a 실행 전, b 실행 후, out 화면에 나온 표준 출력
+    const traces = Object.assign([], { a: this.snap(), out: '' });
+    const from = this.out.length;
     if (!this.depth) this.pipes.push(traces);
     for (const [i, cmd] of cmds.entries()) {
       const t = { name: '', argv: [], words: cmd.words, redirs: cmd.redirs, walks: [], acts: [], in: stdin, out: '', err: '', put: '', piped: '', code: 0, next: cmds.slice(i + 1) };
@@ -200,6 +202,7 @@ class Runner {
       this.code = t.code;
     }
     traces.b = this.snap();
+    traces.out = this.out.slice(from).filter((o) => o.fd === 1).map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '');
   }
   /* 파이프라인 전후의 상태. 화면은 이 둘을 비교해서 무엇이 바뀌었는지 그린다. */
   snap() {

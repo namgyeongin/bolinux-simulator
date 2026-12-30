@@ -17,6 +17,12 @@ const SHOP = {
 const TEST_OUT = 'PASS test_total\nFAIL test_discount: expected 900, got 1000\nPASS test_pay\nFAIL test_refund: not implemented\n';
 const DEV = '/home/dev/shop'; // 프로젝트가 있는 곳. 채점할 때는 IN으로 적는다
 const IN = '~/shop';
+const IGNORE = SHOP['.gitignore'];
+/* calc_discount가 나오는 곳: [파일, 줄 번호, 내용] */
+const USES = ['src/cart.py', 'src/price.py', 'tests/test_price.py'].flatMap((f) => {
+  const [dir, name] = f.split('/');
+  return SHOP[dir][name].split('\n').flatMap((l, i) => (l.includes('calc_discount') ? [[name, i + 1, l]] : []));
+});
 const lacking = (x, names, dir) => names.filter((n) => x.node(`~/coupon/${n}`)?.dir !== dir); // 뼈대에서 아직 빠진 것
 
 COURSES.dev = {
@@ -49,7 +55,7 @@ COURSES.dev = {
           why: '프로젝트를 처음 받으면 `.env.example`이라는 견본 설정만 들어 있어요. 견본은 모두가 함께 쓰는 파일이라 그대로 두고, 복사해서 내 설정 `.env`를 만들어요.',
           what: '`cp .env.example .env`를 입력하세요. 앞이 원본, 뒤가 새로 만들 이름이에요.',
           read: '출력은 없어요. 이름이 `.`으로 시작하는 파일은 평소에 숨겨져 있으니 `ls -a`로 확인하세요.',
-          cmd: 'cp .env.example .env', ok: (x) => x.has(IN + '/.env') && x.has(IN + '/.env.example'),
+          cmd: 'cp .env.example .env', ok: (x) => x.same(IN + '/.env.example', IN + '/.env') && x.same(IN + '/.env.example'),
         },
         {
           title: '새 서비스의 뼈대 만들기', cwd: '/home/dev', root: '/home/dev',
@@ -73,14 +79,14 @@ COURSES.dev = {
           why: '개발자들은 나중에 할 일을 코드에 `TODO`라고 적어 둬요. 파일을 하나씩 열지 않고 한 번에 모아 볼 수 있어요.',
           what: '`grep -rn TODO src`를 입력하세요. `-r`은 폴더 안의 모든 파일, `-n`은 줄 번호를 뜻해요.',
           read: '`src/app.py:5:`처럼 **파일 이름:줄 번호:내용** 순서로 나와요. 어디를 열어야 할지 바로 알 수 있어요.',
-          cmd: 'grep -rn TODO src', ok: (x) => x.outs.some((o) => /app\.py:5:.*TODO/.test(o) && /payment\.py:2:.*TODO/.test(o)),
+          cmd: 'grep -rn TODO src', ok: (x) => x.did('grep', (o) => /app\.py:5:.*TODO/.test(o) && /payment\.py:2:.*TODO/.test(o)),
         },
         {
           title: '고치면 어디가 영향을 받을까요?',
           story: '`calc_discount` 함수를 고치려고 해요. 고치기 전에 **이 이름이 나오는 곳을 `src`와 `tests`에서 모두** 찾아, 파일 이름과 줄 번호까지 `usage.txt`에 저장하세요.',
           goals: [
-            { t: '`calc_discount`가 나오는 줄을 모두 `usage.txt`에 저장하기', ok: (x) => chunks(x.text(IN + '/usage.txt') || '').length === 5 && ['cart.py', 'price.py', 'test_price.py'].every((f) => x.text(IN + '/usage.txt').includes(f)), now: (x) => linesNow('usage.txt', x.text(IN + '/usage.txt'), 5) },
-            { t: '줄마다 파일 이름과 줄 번호도 함께 남기기', ok: (x) => x.text(IN + '/usage.txt') && chunks(x.text(IN + '/usage.txt')).every((l) => /^\S+:\d+:/.test(l)), now: (x) => (x.text(IN + '/usage.txt') ? '파일 이름이나 줄 번호가 없는 줄이 있어요' : '') },
+            { t: '`calc_discount`가 나오는 줄을 모두 `usage.txt`에 저장하기', ok: (x) => { const lines = (x.text(IN + '/usage.txt') || '').trimEnd().split('\n'); return lines.length === USES.length && USES.every(([, , text]) => lines.some((l) => l.endsWith(text))); }, now: (x) => linesNow('usage.txt', x.text(IN + '/usage.txt'), 5) },
+            { t: '줄마다 파일 이름과 줄 번호도 함께 남기기', ok: (x) => { const lines = chunks(x.text(IN + '/usage.txt') || '').map(plain); return lines.length > 0 && lines.every((l) => USES.some(([name, no, text]) => `/${l}`.endsWith(`/${name}:${no}:${text}`))); }, now: (x) => (x.text(IN + '/usage.txt') ? '파일 이름이나 줄 번호가 없거나 실제와 다른 줄이 있어요' : '') },
           ],
           hints: ['찾아볼 폴더는 여러 개를 띄어서 적을 수 있어요.', '화면에 먼저 출력해 보고, 맞으면 끝에 `>`를 붙여 저장하세요.', '`grep -rn calc_discount src tests > usage.txt`를 입력하세요.'],
           answer: ['grep -rn calc_discount src tests', 'grep -rn calc_discount src tests > usage.txt'],
@@ -96,24 +102,27 @@ COURSES.dev = {
           why: '`build.sh`처럼 여러 명령을 순서대로 적어 둔 파일을 스크립트라고 해요. 그런데 처음 받은 스크립트는 실행되지 않을 때가 많아요.',
           what: '`./build.sh`를 입력하세요. `./`는 현재 폴더에 있는 파일을 실행하라는 뜻이에요.',
           read: '`Permission denied`가 나와요. 파일은 있지만 **실행(x) 권한이 꺼져 있어서** 막힌 거예요.',
-          cmd: './build.sh', fails: true,
+          cmd: './build.sh', fails: DEV + '/build.sh',
         },
         {
           title: '실행 권한 켜기',
           why: '글이 적힌 파일을 프로그램처럼 실행하려면 실행 권한이 필요해요.',
           what: '`chmod u+x build.sh`를 입력하세요. 소유자(u)에게 실행(x) 권한을 더한다(+)는 뜻이에요.',
           read: '`ls -l build.sh`로 보면 `-rwxrw-r--{selinux?.}`가 되어 있어요. 이제 `./build.sh`를 실행하면 `build` 폴더가 만들어져요.',
-          cmd: 'chmod u+x build.sh', ok: (x) => /[1357]/.test(x.mode(IN + '/build.sh')?.[0]),
+          cmd: 'chmod u+x build.sh', ok: (x) => x.can('dev', IN + '/build.sh', 4, 1) && x.same(IN + '/build.sh'),
         },
         {
           title: '비밀번호 파일 지키기',
           home: { shop: { ...SHOP, '.env': F('DB_HOST=dev-db\nDB_PASSWORD=example-1234\n', { mode: 0o664 }) } },
           story: '`.env`에는 데이터베이스 비밀번호가 들어 있어요. 두 가지를 해 주세요. **① 나만 읽고 쓸 수 있게** 권한을 바꾸고, **② `.gitignore` 맨 끝에 `.env`를 한 줄 추가**해서 코드 저장소에 올라가지 않게 하세요.',
           goals: [
-            { t: '`.env`를 나만 읽고 쓸 수 있게 하기', ok: (x) => x.mode(IN + '/.env') === '600', now: (x) => permNow(x.node(IN + '/.env')) },
-            { t: '`.gitignore` 맨 끝에 `.env` 한 줄 추가하기', ok: (x) => /(^|\n)\.env\n$/.test(x.text(IN + '/.gitignore') || ''), now: (x) => endNow(x.text(IN + '/.gitignore')) },
+            { t: '`.env`를 나만 읽고 쓸 수 있게 하기', ok: (x) => x.mode(IN + '/.env') === '600' && x.mine(IN + '/.env'), now: (x) => (x.mode(IN + '/.env') === '600' ? '파일의 소유자가 내가 아니에요' : permNow(x.node(IN + '/.env'))) },
+            { t: '`.gitignore` 맨 끝에 `.env` 한 줄 추가하기', ok: (x) => addedTo(IGNORE, x.text(IN + '/.gitignore')) === '.env\n', now: (x) => addedNow(IGNORE, x.text(IN + '/.gitignore')) },
           ],
-          rules: [{ t: '`.gitignore`에 원래 있던 내용은 그대로 두기', ok: (x) => (x.text(IN + '/.gitignore') || '').startsWith('build/\n*.log\n'), now: () => `원래 있던 내용이 사라졌어요. ${UNDO}` }],
+          rules: [
+            { t: '`.gitignore`에 원래 있던 내용은 그대로 두기', ok: (x) => (x.text(IN + '/.gitignore') || '').startsWith(IGNORE), now: () => `원래 있던 내용이 사라졌어요. ${UNDO}` },
+            { t: '`.env`의 내용은 그대로 두기', ok: (x) => x.same(IN + '/.env'), now: () => `설정이 사라지거나 달라졌어요. ${UNDO}` },
+          ],
           hints: ['읽기 4와 쓰기 2를 더한 숫자를 소유자 칸에만 쓰세요.', '원래 내용을 지우지 않고 덧붙이는 기호는 꺾쇠 두 개예요.', '`chmod 600 .env`와 `echo ".env" >> .gitignore`를 입력하세요.'],
           answer: ['chmod 600 .env', 'echo ".env" >> .gitignore', 'cat .gitignore'],
           after: '비밀번호가 저장소에 한 번 올라가면 지워도 기록에 남아요. 올리기 전에 막는 것이 가장 쉬워요.',
@@ -133,8 +142,8 @@ COURSES.dev = {
         {
           title: 'build 폴더만 지우기',
           story: '다시 빌드하려고 해요. 예전 결과물이 든 **`build` 폴더만** 지우세요. 이름이 비슷한 `build.sh`와 `build-notes.md`는 꼭 남아 있어야 해요.',
-          goals: [{ t: '`build` 폴더 지우기', ok: (x) => !x.has(IN + '/build'), now: () => '`build` 폴더가 아직 있어요' }],
-          rules: [{ t: '`build.sh`와 `build-notes.md`는 그대로 두기', ok: (x) => x.has(IN + '/build.sh') && x.has(IN + '/build-notes.md'), now: () => `필요한 파일까지 사라졌어요. ${UNDO}` }],
+          goals: [{ t: '`build` 폴더 지우기', ok: (x) => x.gone(IN + '/build'), now: (x) => (x.has(IN + '/build') ? '`build` 폴더가 아직 있어요' : `이름이나 위치만 바뀌었을 뿐 지워지지 않았어요. ${UNDO}`) }],
+          rules: [{ t: '`build.sh`와 `build-notes.md`는 그대로 두기', ok: (x) => ['build.sh', 'build-notes.md'].every((n) => x.same(`${IN}/${n}`)), now: (x) => (['build.sh', 'build-notes.md'].every((n) => x.has(`${IN}/${n}`)) ? `남겨 둘 파일의 내용이 달라졌어요. ${UNDO}` : `필요한 파일까지 사라졌어요. ${UNDO}`) }],
           hints: ['폴더를 지우려면 `rm`에 옵션이 필요해요.', '`*`를 쓰지 말고 이름을 정확히 적으세요.', '`rm -r build`를 입력하세요.'],
           answer: ['rm -r build', 'ls'],
           after: '별표 하나 때문에 스크립트와 문서까지 사라질 수 있었어요.',
@@ -149,7 +158,7 @@ COURSES.dev = {
         title: '실패한 테스트 찾아 전달하기', solo: true,
         story: '동료에게 프로젝트를 이어받았어요. **① `test.sh`를 실행할 수 있게** 만들고, **② 실행 결과를 `logs/test.log`에 저장**한 다음, **③ `FAIL`이 들어 있는 줄만 `fail.txt`로** 뽑아 주세요. `logs` 폴더는 아직 없어요.',
         goals: [
-          { t: '`test.sh`를 실행할 수 있게 만들기', ok: (x) => /[1357]/.test(x.mode(IN + '/test.sh')?.[0]), now: (x) => permNow(x.node(IN + '/test.sh')) },
+          { t: '`test.sh`를 실행할 수 있게 만들기', ok: (x) => x.can('dev', IN + '/test.sh', 4, 1), now: (x) => permNow(x.node(IN + '/test.sh')) },
           { t: '`test.sh`의 실행 결과를 `logs/test.log`에 저장하기', ok: (x) => x.text(IN + '/logs/test.log') === TEST_OUT, now: (x) => (x.has(IN + '/logs') ? linesNow('logs/test.log', x.text(IN + '/logs/test.log'), 4) : '`logs` 폴더가 아직 없어요') },
           { t: '`FAIL`이 있는 줄만 `fail.txt`에 저장하기', ok: (x) => x.text(IN + '/fail.txt') === TEST_OUT.split('\n').filter((l) => /FAIL/.test(l)).join('\n') + '\n', now: (x) => linesNow('fail.txt', x.text(IN + '/fail.txt'), 2) },
         ],

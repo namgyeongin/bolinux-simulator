@@ -134,6 +134,52 @@ export default function testCourses({ app, check }) {
     ['맨 끝 줄은 `log_level=info`예요 | 서버를 확인하지 않고 바꿨어요', 'ops/1/3', 'echo "debug=true" >> /app/config/app.conf'], ['예전 오류까지', 'ops/2/2', 'grep ERROR /app/logs/app.log'], ['없는 줄까지', 'ops/2/2', 'tail -n 100 /app/logs/app.log'], ['바꾸기 전에 복사', 'ops/4/2', 'hostname', 'echo "maintenance=on" >> /app/config/app.conf', 'cp /app/config/app.conf /app/backup/'],
   ]) check(`지금 상태 ${run.join(' ')}`, state(...run).includes(want) || state(...run), true);
 
+  /* 답처럼 보이지만 배운 일을 하지 않은 입력은 통과하지 않고, 방법이 다른 바른 풀이는 통과하는가. 한 줄에 여러 명령을 적어도 똑같다. */
+  const passes = (at, lines) => {
+    const [id, u, s] = at.split('/');
+    return Object.keys(DISTROS).filter((os) => {
+      const course = courseOn(id, os);
+      const unit = course.units[u - 1];
+      let world = Lesson.start(course, unit, unit.steps[s - 1]);
+      const log = lines.map((line) => { const r = Shell.run(world, line); world = r.world; return r; });
+      return Lesson.judge(unit.steps[s - 1], world, log).ok;
+    }).length;
+  };
+  const LOG = '/srv/shop/batch/daily/payment.log';
+  const CONF = '/app/config/app.conf';
+  for (const [at, ...lines] of [
+    ['basic/1/4', 'clear', 'ls readme.txt > z'], ['basic/1/4', 'ls', 'clear'], ['basic/1/5', 'echo sea.jpg mountain.jpg'], ['basic/2/6', 'cd /data | cat'], ['basic/2/6', 'cd /data | cat', 'cd ../../data'], ['basic/2/8', 'sudo rm /srv/archive/2026/autumn/final-report.txt', 'cd /srv/archive/2026/autumn'],
+    ['basic/3/2', 'touch notes'], ['basic/3/3', 'mkdir notes/todo.txt'], ['basic/3/4', 'touch notes/memo.txt'], ['basic/3/5', 'rm draft.txt', 'mkdir report.txt'], ['basic/3/6', 'mv old.txt keep.txt'], ['basic/3/6', 'mv old.txt memo.txt'],
+    ['basic/3/7', 'mkdir photos', 'touch photos/beach.jpg photos/cat.jpg', 'rm downloads/*.jpg'], ['basic/3/7', 'mkdir photos', 'mv downloads/*.jpg photos', 'echo bad > downloads/todo.txt'], ['basic/3/9', 'cp -r project project-backup', 'echo broken > project-backup/src/main.txt', 'rm -r project/tmp'],
+    ['basic/4/5', 'echo > server.log', 'tail server.log'], ['basic/4/6', 'head -n 1 report.txt', 'echo > report.txt', 'tail report.txt'], ['basic/5/3', 'grep -h ERROR app.log missing'], ['basic/5/4', 'grep -nm1 ERROR app.log'], ['basic/5/5', 'sudo rm /srv/docs/sales/2026/signed/contract.pdf', 'cd /srv/docs/sales/2026/signed'], ['basic/5/7', 'cp notes/trip/packing.txt found.txt', 'echo xxx > notes/trip/packing.txt'],
+    ['basic/6/2', 'echo 14 app.log'], ['basic/6/3', 'echo 3'], ['basic/6/3', 'echo 3 | cat'], ['basic/6/6', 'echo extra >> worklog.txt', 'echo "12-31 log check done" >> worklog.txt'],
+    ['basic/7/4', 'sudo rm /srv/team/salary.txt', 'cat /srv/team/salary.txt'], ['basic/7/6', 'sudo chown root secret.txt', 'sudo chmod 600 secret.txt'], ['basic/7/6', 'rm secret.txt', 'touch secret.txt', 'chmod 600 secret.txt'], ['basic/7/7', 'chmod 700 /srv/team', 'sudo chown user:team plan.txt', 'chmod 640 plan.txt'], ['basic/7/7', 'chmod 775 /srv/team', 'sudo chown user:team /srv/team plan.txt', 'chmod 640 plan.txt'], ['basic/7/8', 'chmod u+x backup.sh', 'mkdir backup', 'cp data.txt backup/'],
+    ['basic/8/1', `tail -n 0 ${LOG}`, `sudo rm ${LOG}`, 'touch errors.txt', 'chmod 640 errors.txt', 'ls -l errors.txt'], ['basic/8/1', `tail ${LOG}`, `grep ERROR ${LOG} > errors.txt`, 'sudo chown minsu errors.txt', 'sudo chmod 640 errors.txt', 'sudo cat errors.txt', 'ls -l errors.txt'],
+    ['dev/1/2', 'touch .env'], ['dev/2/2', 'echo -e "cart.py:1:x\\nprice.py:1:x\\ntest_price.py:1:x\\nx:1:x\\nx:1:x" > usage.txt'], ['dev/3/1', 'rm build.sh', './build.sh'], ['dev/3/2', 'chmod 100 build.sh'], ['dev/3/3', 'echo junk >> .gitignore', 'echo .env >> .gitignore', 'chmod 600 .env'], ['dev/4/2', 'mv build keep'], ['dev/4/2', 'echo x > build.sh', 'rm -r build'],
+    ['ops/1/2', 'hostname', 'ssh dev01', 'whoami', 'ssh test01', 'pwd'], ['ops/1/2', 'hostname', 'id root', 'pwd'], ['ops/1/3', 'hostname', 'touch a', 'ssh dev01', `echo debug=true >> ${CONF}`], ['ops/1/3', 'ssh dev01', `echo debug=true >> ${CONF}`, 'hostname'], ['ops/2/1', 'tail -f .bashrc'], ['ops/3/1', 'df'], ['ops/3/2', 'echo 82G logs'], ['ops/3/3', `rm ${CONF}`, 'du -sh /app/*', 'cd /app/logs/archive'], ['ops/3/3', 'du .', 'cd /app/logs/archive'],
+    ...['hostname -z', 'hostname > /dev/null', 'touch x; hostname'].map((first) => ['ops/4/2', first, `cp ${CONF} /app/backup/`, `echo maintenance=on >> ${CONF}`]), ['ops/5/1', 'hostname', 'tail -n 200 /app/logs/app.log | grep ERROR > incident.txt', 'echo fake >> incident.txt', 'echo "checked by ops" >> incident.txt', 'chmod 640 incident.txt'],
+  ]) check(`통과하면 안 되는 풀이 ${at} ${lines.join(' ; ')}`, passes(at, lines), 0);
+  for (const [at, ...lines] of [
+    ['basic/1/4', 'clear; ls'], ['basic/1/4', 'clear && ls -l'], ['basic/1/5', 'cd photos', 'ls'], ['basic/1/5', 'find photos'], ['basic/3/7', 'mkdir photos && cp downloads/*.jpg photos && rm downloads/*.jpg'], ['basic/4/5', 'cat server.log | tail -n 5'], ['basic/4/6', 'head -n 1 report.txt; tail -n 2 report.txt'], ['basic/6/7', 'grep -c WARN app.log > warn-count.txt'],
+    ['basic/7/7', 'sudo chown :team plan.txt; chmod g=r plan.txt'], ['basic/7/8', 'bash backup.sh; chmod 755 backup.sh'],
+    ['basic/8/1', `tail -n 3 ${LOG}; grep ERROR ${LOG} > errors.txt; chmod u=rw,g=r,o= errors.txt; cat errors.txt; ls -l errors.txt`], ['dev/2/2', 'cd src; grep -rn calc_discount . ../tests > ../usage.txt'], ['ops/1/2', 'hostname; whoami; pwd'], ['ops/1/2', 'ssh dev01', 'hostname', 'id', 'pwd'], ['ops/1/3', 'ls /nope 2> /dev/null', 'ssh dev01', 'hostname', `echo debug=true >> ${CONF}`],
+    ['ops/2/1', 'tail --follow /app/logs/app.log'], ['ops/2/1', 'tail -F /app/logs/app.log'], ['ops/2/1', 'cd /app/logs', 'tail -n 3 -f app.log'], ['ops/3/3', 'cd /app; du -sh *', 'cd logs/archive'], ['ops/4/2', 'ls /nope 2> /dev/null', 'hostname', `cp ${CONF} /app/backup/ && echo maintenance=on >> ${CONF}`],
+  ]) check(`통과해야 하는 풀이 ${at} ${lines.join(' ; ')}`, passes(at, lines), Object.keys(DISTROS).length);
+
+  /* 7-5: 소유자를 바꾸면 정말 팀원이 열 수 있는가 */
+  for (const os of Object.keys(DISTROS)) {
+    const course = courseOn('basic', os);
+    const unit = course.units[6];
+    const step = unit.steps[4];
+    const peek = 'sudo -u minsu cat plan.txt';
+    const start = Lesson.start(course, unit, step);
+    check(`7-5 팀원 ${os}`, [Shell.run(start, peek), Shell.run(Shell.run(start, step.cmd).world, peek)].map((r) => r.code).join(), DISTROS[os].mac ? '0,0' : '1,0');
+  }
+
+  /* 운영 과정의 '지금 나는?' */
+  const known = (...lines) => { let world = Lesson.start(courseOn('ops'), courseOn('ops').units[0], courseOn('ops').units[0].steps[1]); const log = lines.map((line) => { const r = Shell.run(world, line); world = r.world; return r; }); return Object.values({ host: '?', user: '?', cwd: '?', ...Lesson.known(world, log) }).join(' '); };
+  for (const [want, ...lines] of [['prod01 ops /home/ops', 'hostname; whoami; pwd'], ['? ? ?', 'id root'], ['? ? ?', 'hostname; pwd', 'ssh dev01'], ['dev01 ? /app', 'ssh dev01', 'hostname', 'cd /app'], ['? ? ?', 'hostname -z', 'hostname > a', 'sudo whoami']]) check(`지금 나는? ${lines.join(' ; ')}`, known(...lines), want);
+
   /* 자주 하는 실수의 해설 */
   const told = (line) => Object.values(coach(Shell.run(Lesson.start(BASIC, BASIC.units[2], { home: { 'a.log': 'INFO 1\nERROR 2\n', 'b.log': 'INFO 3\n', box: {} } }), line))).join(' | ');
   for (const [name, line, want] of [

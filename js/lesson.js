@@ -36,18 +36,21 @@ function makeLog(count, marks = {}) {
 const UNDO = '**되돌리기**를 누르면 살릴 수 있어요.';
 const RESET = '**처음 상태로**를 누르고 다시 해 보세요.';
 const lastOut = (x) => x.outs.findLast(Boolean) || '';
+/* 원래 글 뒤에 새로 늘어난 글. 원래 글이 사라졌으면 전체 */
+const addedTo = (was, text = '') => (text.startsWith(was) ? text.slice(was.length) : text);
 const hereNow = (x) => `\`${x.cwd}\`에 있어요`;
 const permNow = (n) => (n ? [['소유자', 6], ['그룹', 3], ['그 외', 0]].map(([who, at]) => `${who} ${canList(n.mode >> at)}`.replace(/ /g, '\u00a0')).join(', ') : '파일이 없어요');
 const endNow = (text) => (text ? `맨 끝 줄은 ${josa(plain(chunks(text).at(-1)), '이에요', '예요')}` : text === '' ? '파일이 비어 있어요' : '파일이 없어요');
+const addedNow = (was, text) => (text?.startsWith(was) && chunks(addedTo(was, text)).length > 1 ? `새로 늘어난 줄이 ${chunks(addedTo(was, text)).length}줄이에요. 한 줄만 추가해야 해요` : endNow(text));
 const linesNow = (name, text, want) => {
   const n = chunks(text || '').length;
   return text === undefined ? `\`${name}\`가 아직 없어요` : n === want ? `\`${name}\`의 줄 수는 맞지만 내용이 달라요` : `\`${name}\`에 ${n}줄이 있어요. 모두 ${want}줄이어야 해요`;
 };
 
-/* 개념과 따라 하기에는 할 일이 하나씩 있다. */
+/* 개념과 따라 하기에는 할 일이 하나씩 있다. fails에 적은 경로는 권한에 막혀 보아야 끝난다. 파일이 없어서 난 오류는 다른 일이다. */
 const goalsOf = (step) => step.goals || [step.demo
   ? { t: '설명을 읽고 **시연 보기** 누르기', ok: (x) => x.log.some((r) => r.demo && !r.code) }
-  : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => typed(x, step).some((r) => !r.code === !step.fails)), now: (x) => (typed(x, step).length ? `맞게 입력했지만 위치나 파일이 시작할 때와 달라서 결과도 달라졌어요. ${RESET}` : '') }];
+  : { t: '터미널에 그대로 입력하고 Enter 누르기', ok: step.ok || ((x) => (step.fails ? x.denied(step.fails) : typed(x, step).some((r) => !r.code))), now: (x) => (typed(x, step).length ? `맞게 입력했지만 위치나 파일이 시작할 때와 달라서 결과도 달라졌어요. ${RESET}` : '') }];
 const typed = (x, step) => x.log.filter((r) => Shell.same(r.line, step.cmd));
 
 /* ── 과정을 고른 환경에 맞추기 ───────────────────────────── */
@@ -102,33 +105,73 @@ const Lesson = {
     return world;
   },
 
-  /* 채점 함수들이 받는 x: 지금 상태와 이번 단계에서 실행한 명령들. 경로 맨 앞의 ~는 내 홈 폴더다. */
+  /* 채점 함수들이 받는 x: 지금 상태와 이번 단계에서 실행한 명령들. 경로 맨 앞의 ~는 내 홈 폴더다.
+   * 원래 내용은 시작할 때의 상태(was, same, gone)에서 읽는다. 지금 파일에서 정답을 다시 계산하면 학습자가 바꾼 내용이 정답이 되어 버린다. */
   look(world, log) {
     const me = world.tabs[world.tab].stack[0]; // 다른 서버에 접속해 있어도 채점은 처음 열린 컴퓨터를 본다
+    const first = log[0]?.was || world;
     const files = (h) => {
       const home = Shell.home(h, me.user);
       const at = (p) => h.fs.at(p.replace(/^~/, home));
+      const old = first.hosts[h.name].fs;
+      const was = (p) => old.at(p.replace(/^~/, home));
+      const like = (a, b) => !!a && !!b && a.dir === b.dir && (a.dir ? old.list(a).every((k) => like(k, h.fs.get(h.fs.kid(b, k.name)))) : a.text === b.text && a.size === b.size);
       return {
         home, users: h.users, node: at,
         has: (p) => !!at(p),
+        was: (p) => was(p)?.text ?? '', // 시작할 때의 내용
+        same: (p, to = p) => like(was(p), at(to)), // 시작할 때 p에 있던 것이 지금 to에 그대로 있는가. 폴더는 속까지 보고, 새로 늘어난 것은 따지지 않는다
+        gone: (p) => { const n = was(p); return !!n && !at(p) && h.fs.at(h.fs.path(n.ino))?.ino !== n.ino; }, // 이름을 바꾸거나 옮긴 것이 아니라 정말 지웠는가
+        can: (name, p, ...bits) => { // name이 그 파일까지 갈 수 있고, bits의 권한도 모두 있는가
+          const who = { name, groups: h.users[name] };
+          const n = at(p);
+          return !!n && chainOf(upOf(h.fs.path(n.ino))).every((d) => can(h.fs.at(d), who, 1)) && bits.every((bit) => can(n, who, bit));
+        },
         text: (p) => at(p)?.text,
         names: (p) => (at(p)?.dir ? h.fs.list(at(p)).map((n) => n.name) : []),
         mode: (p) => at(p) && (at(p).mode & 0o777).toString(8).padStart(3, '0'),
         own: (p) => at(p) && `${at(p).own}:${at(p).grp}`,
+        mine: (p) => at(p)?.own === me.user,
       };
     };
     const mine = files(world.hosts[me.host]);
     const { host, user } = Shell.sess(world);
-    const cmds = log.flatMap((r) => r.pipes.flatMap((p) => p.map((t) => Object.assign(t, { host: p.a.host })))).filter((t) => !t.help); // 도움말만 본 것은 실행한 것이 아니다
+    const pipes = log.flatMap((r) => r.pipes);
+    const real = (p) => p.filter((t) => !t.help); // 도움말만 본 것은 실행한 것이 아니다
+    const cmds = pipes.flatMap((p) => real(p).map((t) => Object.assign(t, { host: p.a.host, sub: p.length > 1 }))); // sub 파이프 속에서 실행해서 이동이 밖에 남지 않는가
     return {
-      ...mine, log, cmds, host, user, cwd: Shell.cwd(world),
+      ...mine, log, pipes, cmds, host, user, cwd: Shell.cwd(world), known: Lesson.known(world, log),
       at: (p) => host === me.host && Shell.cwd(world) === p.replace(/^~/, mine.home), // 지금 그 폴더에 있는가
       on: (name) => files(world.hosts[name]),
       ran: (name) => cmds.some((t) => t.name === name && !t.code),
+      denied: (p) => cmds.some((t) => t.code && t.why?.act?.k === 'deny' && t.why.act.path === p), // 권한이 없어서 막혀 보았는가
       acts: (k) => cmds.flatMap((t) => t.acts.filter((a) => a.k === k)),
-      /* 화면에 나온 출력(표준 출력만, 색상 코드 제외)을 명령 줄마다 하나씩 */
-      outs: log.map((r) => r.out.filter((o) => o.fd === 1).map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '')),
+      /* 화면에 나온 출력을 파이프로 이은 묶음마다 하나씩. 한 줄에 ;로 이어 적어도 나누어 본다. echo로 답을 그대로 적은 것은 세지 않는다. */
+      outs: pipes.filter((p) => !p.some((t) => t.name === 'echo')).map((p) => p.out),
+      /* 따라 하기: 그 명령들을 써서 성공했고, 화면에 나온 글이 맞는가 */
+      did: (names, test) => pipes.some((p) => !p.at(-1).code && names.split(' ').every((n) => real(p).some((t) => t.name === n)) && test(p.out)),
     };
+  },
+
+  /* 운영 과정의 확인표: 서버, 계정, 위치는 명령으로 직접 확인해야 채워지고, 서버가 바뀌면 다시 비워진다. */
+  known(world, log) {
+    let now = {};
+    let { tab } = log[0]?.was || world;
+    for (const r of log) {
+      if (r.was.tab !== tab) now = {};
+      ({ tab } = r.was);
+      for (const p of r.pipes) {
+        for (const t of p.filter((t) => !t.code && !t.sudo)) for (const act of t.acts) {
+          const shown = p.out.includes(act.name ?? act.path); // 파일로 보냈으면 화면에서 확인한 것이 아니다
+          if (act.k === 'ssh') now = {};
+          else if (act.k === 'cd') { if (p.length === 1) now.cwd = act.to; }
+          else if (act.k === 'pwd' && shown) now.cwd = act.path;
+          else if (act.k === 'host' && shown) now.host = act.name;
+          else if (act.k === 'who' && shown && t.name !== 'groups' && act.name === p.a.user) now.user = act.name; // id root처럼 다른 계정을 조회한 것은 내가 누구인지와 상관없다
+        }
+      }
+    }
+    return tab === world.tab ? now : {};
   },
 
   judge(step, world, log) {

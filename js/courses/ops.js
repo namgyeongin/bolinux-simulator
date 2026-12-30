@@ -24,13 +24,20 @@ const incident = (x) => x.on('prod01').text('~/incident.txt');
 const addLine = (host, line) => ({
   t: `\`${host}\`의 \`app.conf\` 맨 끝에 \`${line}\` 추가하기`,
   ok: (x) => x.on(host).text(CONF) === `${appConf(host)}${line}\n`,
-  now: (x) => ((x.on(host).text(CONF) || '').startsWith(appConf(host)) ? endNow(x.on(host).text(CONF)) : `원래 있던 설정이 사라졌어요. ${UNDO}`),
+  now: (x) => ((x.on(host).text(CONF) || '').startsWith(appConf(host)) ? addedNow(appConf(host), x.on(host).text(CONF)) : `원래 있던 설정이 사라졌어요. ${UNDO}`),
 });
 
-/* 무언가를 바꾸기 전에 그 서버에서 hostname을 실행했는가. 아직 바꾼 것이 없으면 null */
+/* 바꾼 서버마다, 바꾸기 전에 그 서버에서 hostname의 결과를 화면으로 보았는가. 아직 바꾼 것이 없으면 null
+ * 명령 전후의 파일을 견주므로 시각이나 소유자만 바꾼 것도 잡고, /dev/null에 버린 것은 세지 않는다. */
 const checkedFirst = (x) => {
-  const change = x.cmds.findIndex((t) => t.sink || t.acts.some((a) => ['copy', 'move', 'del', 'new', 'mode'].includes(a.k)));
-  return change < 0 ? null : x.cmds.slice(0, change).some((t) => t.name === 'hostname' && t.host === x.cmds[change].host);
+  const seen = new Set();
+  let ok = null;
+  for (const p of x.pipes) {
+    const { host, fs } = p.a;
+    if (host === p.b.host && [...p.b.fs.nodes].some(([ino, n]) => n !== fs.get(ino))) ok = ok !== false && seen.has(host);
+    if (p.some((t) => t.name === 'hostname' && !t.code && !t.help) && p.out.includes(host)) seen.add(host);
+  }
+  return ok;
 };
 const CHECK_FIRST = { t: '무엇이든 바꾸기 전에 `hostname`으로 서버 확인하기', ok: checkedFirst, now: (x) => (checkedFirst(x) === false ? `서버를 확인하지 않고 바꿨어요. ${RESET}` : '') };
 
@@ -82,9 +89,9 @@ COURSES.ops = {
           title: '일을 시작하기 전 세 가지 확인',
           story: '접속하자마자 **어느 서버에, 누구 계정으로, 어디에** 있는지 확인하는 습관을 들여요. `hostname`, `whoami`, `pwd`를 차례로 입력해 위의 **지금 나는?** 표를 채우세요.',
           goals: [
-            { t: '`hostname`으로 어느 서버인지 확인하기', ok: (x) => x.ran('hostname') },
-            { t: '`whoami`로 누구의 계정인지 확인하기', ok: (x) => x.ran('whoami') },
-            { t: '`pwd`로 어느 폴더에 있는지 확인하기', ok: (x) => x.ran('pwd') },
+            { t: '`hostname`으로 어느 서버인지 확인하기', ok: (x) => x.known.host },
+            { t: '`whoami`로 누구의 계정인지 확인하기', ok: (x) => x.known.user },
+            { t: '`pwd`로 어느 폴더에 있는지 확인하기', ok: (x) => x.known.cwd && x.cmds.some((t) => t.name === 'pwd' && !t.code && t.host === x.host) },
           ],
           hints: ['명령을 하나씩 입력하고 Enter를 누르세요.'],
           answer: ['hostname', 'whoami', 'pwd'],
@@ -111,7 +118,7 @@ COURSES.ops = {
           what: '`tail -f /app/logs/app.log`를 입력하세요. `-f`는 따라간다(follow)는 뜻으로, 끝나지 않고 새 줄을 계속 보여줘요. 몇 줄 지켜본 뒤 **Ctrl+C로 멈추세요.**',
           read: '몇 초마다 새 줄이 나타나요. Ctrl+C는 보는 것만 멈출 뿐, 서비스나 로그에는 영향을 주지 않아요.',
           use: '뒤에 `| grep ERROR`를 이으면 새로 생기는 오류만 골라서 지켜볼 수 있어요.',
-          cmd: 'tail -f /app/logs/app.log', ok: (x) => x.cmds.some((t) => t.name === 'tail' && t.argv.some((a) => /^-\w*f/.test(a)) && !t.code),
+          cmd: 'tail -f /app/logs/app.log', ok: (x) => x.log.some((r) => r.follow?.path === '/app/logs/app.log'),
         },
         {
           title: '로그인이 안 된다는 문의',
@@ -131,23 +138,23 @@ COURSES.ops = {
           why: '디스크가 꽉 차면 로그도, 주문 기록도 저장하지 못해서 서비스가 멈출 수 있어요.',
           what: '`df -h`를 입력하세요. *disk free*의 줄임말이고, `-h`는 G, M처럼 사람이 읽기 쉬운 단위로 보여줘요.',
           read: '`Use%`를 보세요. `/app`이 95%예요. 어떤 폴더가 이렇게 많이 차지하는지 찾아야 해요.',
-          cmd: 'df -h', ok: (x) => x.ran('df'),
+          cmd: 'df -h', ok: (x) => x.did('df', (o) => /95G.*95% \/app/.test(o)),
         },
         {
           title: '무엇이 공간을 차지하는지 재기',
           why: '`df`는 디스크 전체만 보여줘요. 어느 폴더가 큰지는 `du`로 재요.',
           what: '`du -sh /app/*`를 입력하세요. *disk usage*의 줄임말이에요. `-s`는 폴더마다 합계만, `/app/*`는 `/app` 안의 모든 항목을 뜻해요.',
           read: '왼쪽이 크기예요. `/app/logs`가 82G로 가장 커요. 원인에 한 걸음 가까워졌어요.',
-          cmd: 'du -sh /app/*', ok: (x) => x.outs.some((o) => /82G\s+\S*logs/.test(o)),
+          cmd: 'du -sh /app/*', ok: (x) => x.did('du', (o) => /82G\s+\S*logs/.test(o)),
         },
         {
           title: '디스크가 95%까지 찼어요',
           story: '운영 서버의 `/app` 디스크가 95%까지 찼다는 알림이 왔어요. `/app`부터 한 단계씩 좁혀 가며 **가장 많은 공간을 차지하는 폴더를 끝까지 찾아** 그 안으로 이동하세요. 확인만 하고 지우지는 마세요.',
           goals: [
-            { t: '`du`로 폴더 크기 재 보기', ok: (x) => x.ran('du') },
+            { t: '`du`로 `/app` 안의 폴더 크기 재 보기', ok: (x) => x.cmds.some((t) => t.host === 'prod01' && t.acts.some((a) => a.k === 'du' && a.rows.some((r) => /^\/app(\/|$)/.test(r.at)))) },
             { t: '가장 많이 차지하는 폴더를 끝까지 찾아 그 안으로 이동하기', ok: (x) => x.host === 'prod01' && x.cwd === '/app/logs/archive', now: (x) => `\`${x.host}\` 서버의 ${hereNow(x)}` },
           ],
-          rules: [{ t: '아무것도 지우지 않기', ok: (x) => x.on('prod01').names('/app/logs/archive').length === 3 && x.on('prod01').has('/app/data/products.db'), now: () => `파일이 지워졌어요. ${UNDO}` }],
+          rules: [{ t: '아무것도 지우지 않기', ok: (x) => x.on('prod01').same('/app'), now: () => `파일이 사라지거나 달라졌어요. ${UNDO}` }],
           hints: ['`/app/*`를 재 보고, 가장 큰 폴더 안을 다시 재 보세요.', '`du -sh /app/logs/*`로 한 단계 더 들어가 보세요.', '`cd /app/logs/archive`로 이동하세요.'],
           answer: ['df -h', 'du -sh /app/*', 'du -sh /app/logs/*', 'cd /app/logs/archive', 'ls -lh'],
           after: '지난 석 달 치 로그가 81G를 차지하고 있었어요. 실제 업무에서는 여기서 바로 지우지 않고, 보관 기간과 백업 여부를 담당자에게 확인한 뒤 정리해요.',
@@ -183,9 +190,9 @@ COURSES.ops = {
         title: '장애 기록 남기기', solo: true,
         story: '새벽에 로그인 장애 연락을 받았어요. 운영 서버에서 `/app/logs/app.log`의 **최근 200줄 중 `ERROR`가 있는 줄**을 홈 폴더의 `incident.txt`에 저장하세요. 그 파일 **맨 끝에 `checked by ops`**를 한 줄 덧붙이고, **나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게** 하세요.',
         goals: [
-          { t: '최근 200줄에서 `ERROR`가 있는 줄을 `incident.txt`에 저장하기', ok: (x) => (incident(x) || '').startsWith(lastErrors(200)), now: (x) => linesNow('incident.txt', incident(x)?.replace(/checked by ops\n$/, ''), chunks(lastErrors(200)).length) },
+          { t: '최근 200줄에서 `ERROR`가 있는 줄을 `incident.txt`에 저장하기', ok: (x) => (incident(x) || '').replace(/checked by ops\n$/, '') === lastErrors(200), now: (x) => linesNow('incident.txt', incident(x)?.replace(/checked by ops\n$/, ''), chunks(lastErrors(200)).length) },
           { t: '`incident.txt` 맨 끝에 `checked by ops` 한 줄 덧붙이기', ok: (x) => /(^|\n)checked by ops\n$/.test(incident(x) || ''), now: (x) => endNow(incident(x)) },
-          { t: '`incident.txt`를 나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게 하기', ok: (x) => x.on('prod01').mode('~/incident.txt') === '640', now: (x) => permNow(x.on('prod01').node('~/incident.txt')) },
+          { t: '`incident.txt`를 나는 읽고 쓰고, 그룹은 읽기만, 나머지는 못 보게 하기', ok: (x) => x.on('prod01').mode('~/incident.txt') === '640' && x.on('prod01').mine('~/incident.txt'), now: (x) => (x.on('prod01').mode('~/incident.txt') === '640' ? '파일의 소유자가 내가 아니에요' : permNow(x.on('prod01').node('~/incident.txt'))) },
         ],
         rules: [CHECK_FIRST],
         hints: ['`tail`, `|`, `grep`, `>`를 한 줄로 이어 보세요.', '덧붙일 때는 `>>`를 써야 먼저 저장한 오류가 남아요.', '권한은 `640`이에요.'],

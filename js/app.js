@@ -167,7 +167,7 @@ class Lab {
     this.terms?.forEach((t) => t.destroy());
     this.frame?.el.remove();
     this.world = Lesson.start(course, unit, step);
-    Object.assign(this, { log: [], past: [], known: {}, passed: false });
+    Object.assign(this, { log: [], past: [], passed: false });
     this.frame = makeFrame(course, { root: step.root || unit.root, world: this.world, onTab: (i) => this.openTab(i) });
     this.terms = this.world.tabs.map((tab, i) => new Terminal({
       world: () => ({ ...this.world, tab: i }),
@@ -196,9 +196,9 @@ class Lab {
     const before = this.world;
     this.world = res.world;
     this.log.push(res);
-    if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line, known: { ...this.known } });
+    if (changed(before, res.world)) this.past.push({ world: before, count: this.log.length - 1, line });
     if (res.closed) res.out.push({ fd: 'sim', s: '실습을 이어 갈 수 있게 다시 시작했어요.' });
-    this.learn(res);
+    this.drawKnown();
     safely(() => this.play(res));
     this.check();
     this.buttons();
@@ -244,23 +244,23 @@ class Lab {
 
   openTab(i) {
     this.world = { ...this.world, tab: i };
-    this.known = {};
     const now = snapOf(this.world);
     this.shot = { a: now, b: now, acts: [], name: '' };
     this.motion.load({ scenes: [(m, box) => hostScene(m, box, this.net(this.world))] }, true);
     this.drawKnown();
+    if (!this.step.free && !this.step.solo && !this.passed) this.drawGoals(Lesson.judge(this.step, this.world, this.log)); // 할 일의 체크도 지금 보고 있는 서버에 맞춘다
     this.term.refit();
     this.term.focus();
   }
 
   /* 잘못 눌렀을 때를 위해, 돌아가기 전의 모습을 되돌리기로 한 번에 되살릴 수 있게 남겨 둔다. */
   reset() {
-    const { world, log, past, known } = this;
+    const { world, log, past } = this;
     const hists = this.terms.map((t) => t.hist);
     this.el.classList.remove('passed');
     this.begin();
     if (!log.length) return;
-    this.past = [{ world, log, past, known, hists }];
+    this.past = [{ world, log, past, hists }];
     this.term.note('처음 상태로 돌아왔어요. 하던 것을 되살리려면 **되돌리기**를 누르세요.');
     this.buttons();
   }
@@ -269,7 +269,6 @@ class Lab {
     const last = this.past.pop();
     if (!last) return;
     this.world = last.world;
-    this.known = last.known;
     if (last.log) { // 처음 상태로를 누르기 전으로
       Object.assign(this, { log: last.log, past: last.past });
       this.terms.forEach((t, i) => { t.hist = last.hists[i]; });
@@ -309,18 +308,6 @@ class Lab {
     $('.steps .now', this.el)?.classList.add('done');
     this.el.classList.add('passed');
     this.drawDone();
-  }
-
-  /* 운영 과정의 확인표: 서버, 계정, 위치는 명령으로 직접 확인해야 채워지고, 서버가 바뀌면 다시 비워진다. */
-  learn(res) {
-    for (const act of res.pipes.flat().flatMap((t) => t.acts)) {
-      if (act.k === 'ssh') this.known = {};
-      if (act.k === 'host') this.known.host = act.name;
-      if (act.k === 'who') this.known.user = act.name;
-      if (act.k === 'pwd') this.known.cwd = act.path;
-      if (act.k === 'cd') this.known.cwd = act.to;
-    }
-    this.drawKnown();
   }
 
   /* ── 화면 그리기 ── */
@@ -490,7 +477,7 @@ class Lab {
   drawKnown() {
     const box = $('.known div', this.guide);
     if (!box) return;
-    const { host, user, cwd } = this.known;
+    const { host, user, cwd } = Lesson.known(this.world, this.log);
     [['어느 서버에', host], ['누구 계정으로', user], ['어느 폴더에서', cwd]].forEach(([label, value], i) => {
       const old = box.children[i];
       if (old && old.value === value) return; // 바뀐 칸만 다시 그려서 명령마다 깜빡이지 않게 한다
