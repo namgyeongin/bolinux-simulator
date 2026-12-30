@@ -2,10 +2,12 @@
 /* 홈 화면, 실습 화면, 진행 기록
  * 주소  #/ 홈   #/basic/2/5 기초 두 번째 단원의 다섯 번째 단계   #/basic/free 자유 실습 */
 
-/* 진행 기록과 화면 설정은 이 브라우저에만 저장한다. 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
-const saved = () => { try { return JSON.parse(localStorage.getItem('linux-cli-lab')) || {}; } catch { return {}; } };
-const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...saved() };
-const save = () => { try { localStorage.setItem('linux-cli-lab', JSON.stringify(store)); } catch { /* 저장소를 쓸 수 없음 */ } };
+/* 진행 기록과 화면 설정은 이 브라우저에만(localStorage), 보던 자리는 이 탭에만(sessionStorage) 저장한다.
+ * 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
+const recall = (box) => { try { return JSON.parse(window[box].getItem('linux-cli-lab')) || {}; } catch { return {}; } };
+const keep = (box, data) => { try { window[box].setItem('linux-cli-lab', JSON.stringify(data)); } catch { /* 저장소를 쓸 수 없음 */ } };
+const store = { done: {}, motion: true, gui: true, guide: true, size: {}, last: '', ...recall('localStorage') };
+const save = () => keep('localStorage', store);
 
 /* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
 const BRAND = ['보리눅스', '눈으로 보는 리눅스 시뮬레이터'];
@@ -242,7 +244,7 @@ class Lab {
   }
   pass() {
     this.passed = true;
-    store.done = { ...saved().done, ...store.done, [this.key]: 1 }; // 다른 탭에서 마친 단계도 잃지 않는다
+    store.done = { ...recall('localStorage').done, ...store.done, [this.key]: 1 }; // 다른 탭에서 마친 단계도 잃지 않는다
     save();
     $('.steps .now', this.el)?.classList.add('done');
     this.el.classList.add('passed');
@@ -431,7 +433,7 @@ class Lab {
 /* ── 홈 ──────────────────────────────────────────────────── */
 
 /* 실제 화면 부품으로 만든 과정 미리 보기. 정해 둔 크기로 그린 다음 카드에 맞게 줄인다. */
-function preview(id, lines) {
+function preview(id, lines, into) {
   const course = COURSES[id];
   let world = Lesson.start(course, course.free, {});
   const frame = makeFrame(course, { world, onTab() {} });
@@ -443,8 +445,10 @@ function preview(id, lines) {
   const now = snapOf(world);
   frame.update({ a: now, b: now, acts: [], name: '', world });
   if (course.env === 'ubuntu') { const win = new WinExplorer(); win.update({ a: now, b: now, acts: [], name: '' }); $('div', box).append(win.el); }
-  new ResizeObserver(() => box.style.setProperty('--k', box.clientWidth / 920)).observe(box);
-  return box;
+  into.append(box);
+  const fit = () => box.style.setProperty('--k', box.clientWidth / 920);
+  fit(); // 보던 자리로 바로 돌아갈 수 있게 카드의 높이부터 정한다
+  new ResizeObserver(fit).observe(box);
 }
 
 class Home {
@@ -504,7 +508,7 @@ class Home {
   }
 
   begin() {
-    for (const [id, { card }] of Object.entries(COURSES)) $(`[data-id=${id}] .c-shot`, this.el).append(preview(id, card.show));
+    for (const [id, { card }] of Object.entries(COURSES)) preview(id, card.show, $(`[data-id=${id}] .c-shot`, this.el));
     this.world = Lesson.start(COURSES.basic, COURSES.basic.free, {});
     this.i = 0;
     this.alive = true;
@@ -531,27 +535,40 @@ class Home {
   destroy() { this.alive = false; this.motion.stop(); }
 }
 
-/* ── 주소에 맞는 화면 열기 ───────────────────────────────── */
+/* ── 주소에 맞는 화면 열기 ─────────────────────────────────
+ * 뒤로 가거나 앞으로 가면 그 화면에서 보던 자리부터 보여준다. [이전]과 홈으로 가는 버튼도 되돌아가는 것이라 똑같이 한다.
+ * 그 밖의 링크로 열면 맨 위부터 보여준다. */
 
 let page = null;
+const spots = recall('sessionStorage'); // 주소마다 [화면, 해설]을 내려 본 길이
+const mark = () => { spots[page.at] = [scrollY, $('.g-scroll')?.scrollTop]; };
+history.scrollRestoration = 'manual';
 
 function route() {
   const [, id, u, s] = location.hash.split('/');
+  const back = history.state || (page && page.near?.(-1)?.href === location.hash); // 상태가 적혀 있으면 이미 와 본 방문 기록이다
+  history.replaceState(1, '');
+  if (page) mark();
   page?.destroy();
   bubble.hidePopover();
   const course = Object.hasOwn(COURSES, id || '') && COURSES[id];
   if (course && u === 'free') page = new Lab(id, -1, 0);
   else if (course && course.units[u - 1]?.steps[(s || 1) - 1]) page = new Lab(id, u - 1, (s || 1) - 1);
   else page = new Home();
-  if (page instanceof Lab) { store.last = location.hash; save(); }
-  document.title = page.step ? `${page.step.title} · ${BRAND[0]}` : BRAND.join(' · ');
+  const home = page instanceof Home;
+  page.at = home ? '#/' : location.hash;
+  if (!home) { store.last = page.at; save(); }
+  document.title = home ? BRAND.join(' · ') : `${page.step.title} · ${BRAND[0]}`;
   $('#app').replaceChildren(page.el);
-  scrollTo(0, 0);
   page.begin();
+  const [y, g] = ((back || home) && spots[page.at]) || [0, 0];
+  scrollTo(0, y);
+  if (!home) $('.g-scroll', page.el).scrollTop = g;
 }
 
 document.body.prepend(el(SPRITE));
 addEventListener('hashchange', route);
+addEventListener('pagehide', () => { mark(); keep('sessionStorage', spots); });
 let resizing;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => page?.refit(), 150); });
 /* 버튼을 누른 뒤에도 바로 타자를 칠 수 있게, 글자 키를 누르면 터미널로 옮겨 간다. 힌트 같은 버튼에 있을 때 Space는 그 버튼을 누르는 키다. */
