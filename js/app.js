@@ -223,8 +223,10 @@ class Lab {
     this.drawGoals(result);
     const react = this.log.length && step.react?.(Lesson.look(this.world, this.log), this.log.at(-1));
     if (react) $('.coach', this.guide).insertAdjacentHTML('beforeend', `<p class="more">${rich(react)}</p>`);
-    const hit = $$('.todo .new', this.guide).at(-1); // 방금 바뀐 줄과 그다음 할 일이 보이게 한다
-    if (step.story) (pressed ? $('.todo', this.guide) : hit?.nextElementSibling || hit)?.scrollIntoView({ block: pressed ? 'start' : 'nearest', behavior: 'smooth' });
+    // 방금 바뀐 줄과 그다음 할 일이 보이게 한다. 첫 명령을 입력했다면 바뀐 것이 없어도 할 일을 보여준다.
+    const li = $$('.todo .new', this.guide).at(-1) || (this.log.length === 1 && $('.todo li', this.guide));
+    const row = pressed ? $('.todo', this.guide) : li && (li.nextElementSibling || li);
+    if (row && !step.cmd) row.scrollIntoView({ block: pressed ? 'start' : 'nearest', behavior: 'smooth' });
     if (result.ok) this.pass();
     else if (pressed) $('[data-do=check]', this.guide).textContent = '다시 확인';
   }
@@ -318,9 +320,9 @@ class Lab {
     const { step, unit, u, s, id, course } = this;
     const say = (title, text, extra = '') => (text ? `<h2>${title}</h2><p>${rich(text)}</p>${extra}` : '');
     const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
-    const todo = (line, more = '') => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line)}</div>` : ''}${more}</section>`;
+    const todo = (line) => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line)}</div>` : ''}</section>`;
     const body = step.free ? this.freeHtml()
-      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}${todo(step.demo, `<button class="main" data-do="demo">${icon('play', 14)}시연 보기</button>`)}`
+      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}${todo(step.demo)}<div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>`
       : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, todo(step.cmd) + parts('what'))}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
       : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}${todo()}<ol class="hints"></ol><div class="acts">${step.solo ? '<button class="main" data-do="check">정답 확인</button>' : ''}<button data-do="hint">${icon('bulb', 15)}<span></span></button></div>`;
     const go = (to, cls, label) => `<a class="${cls}" href="${to.href}" title="${esc(to.title)}"><small>${label}</small><span>${esc(to.title)}</span></a>`;
@@ -393,7 +395,7 @@ class Lab {
     [['어느 서버에', host], ['누구 계정으로', user], ['어느 폴더에서', cwd]].forEach(([label, value], i) => {
       const old = box.children[i];
       if (old && old.value === value) return; // 바뀐 칸만 다시 그려서 명령마다 깜빡이지 않게 한다
-      const cell = el(`<span class="${value ? 'yes' : ''} ${!i && value ? serverOf(value) : ''}"><em>${label}</em><b>${value ? esc(value) : '?'}</b></span>`);
+      const cell = el(`<span class="${value ? 'yes' : ''} ${!i && value ? serverOf(value) : ''}"><em>${label}</em><b>${value ? esc(value).replaceAll('/', '<wbr>/') : '?'}</b></span>`);
       cell.value = value;
       old ? old.replaceWith(cell) : box.append(cell);
     });

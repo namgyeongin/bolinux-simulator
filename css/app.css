@@ -153,7 +153,7 @@ code u { text-decoration: none; white-space: nowrap; }
 .parts { display: flex; margin-top: 10px; border-radius: 12px; overflow: hidden; background: #300a24; }
 .parts span { flex: 1 1 auto; padding: 10px 6px 9px; text-align: center; border-left: 1px solid #ffffff1c; }
 .parts span:first-child { border: 0; }
-.parts code { background: none; color: #fff; font-size: 15px; padding: 0; }
+.parts code { background: none; color: #fff; font-size: 15px; padding: 0; white-space: nowrap; }
 .parts em { display: block; font-size: 11.5px; line-height: 1.4; color: #dcbfd3; }
 .tree { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #faf9fc; border: 1px solid #ebe9f1; font: 13px/1.55 var(--mono); overflow-x: auto; color: var(--ink2); }
 
@@ -171,7 +171,7 @@ code u { text-decoration: none; white-space: nowrap; }
 .todo :is(.ok, .bad).new > i { animation: mark .5s cubic-bezier(.3, 1.6, .5, 1); } .todo .new small { animation: rise .35s; } @keyframes mark { from { transform: scale(.4); } }
 .todo .ok > i { background: var(--green); border-color: var(--green); color: #fff; } .todo .ok .i { stroke-width: 2.2; } .todo .ok small { color: var(--green); font-weight: 600; }
 .todo .bad > i { border-color: var(--red); color: var(--red); } .todo ul .bad > i { background: var(--red); color: #fff; } .todo .bad small { color: var(--red); } .todo .bad small em { background: #fbe4e8; color: var(--red); }
-.todo .g-cmd { margin-top: 11px; background: #fff; } .todo .main { margin-top: 11px; }
+.todo .g-cmd { margin-top: 11px; background: #fff; }
 .hints li { margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: #fff8e8; color: #5c4712; font-size: 14px; line-height: 1.6; }
 .hints code { background: #ffedc2; color: #6d4700; }
 .sol { display: grid; gap: 5px; margin-top: 10px; }
@@ -185,7 +185,7 @@ code u { text-decoration: none; white-space: nowrap; }
 .acts [data-do=hint] { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--ink2); white-space: nowrap; }
 .acts [data-do=hint]:hover { border-color: #bdb8cd; color: var(--ink); }
 
-.passed :is(.acts, .hints) { display: none; }
+.passed .m :is(.acts, .hints) { display: none; } .passed .acts { position: static; } .passed .acts .main { background: #fff; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line); }
 .won { margin-top: 20px; padding: 15px 16px 16px; border-radius: 14px; background: #edf8f3; animation: rise .4s cubic-bezier(.22, .8, .24, 1); }
 .won h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font-size: 16px; color: var(--green); }
 .won p { color: #24493c; }
@@ -224,13 +224,13 @@ code u { text-decoration: none; white-space: nowrap; }
 .unfold:hover { color: var(--ink); }
 .passed .unfold { background: var(--green); color: #fff; }
 
-.known { margin: 0 0 14px; padding: 11px 12px 12px; border-radius: 13px; background: #f6f5fa; border: 1px solid #ebe9f1; }
-.known h2 { margin: 0 0 7px; font-size: 13px; }
-.known div { display: grid; gap: 5px; }
-.known span { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 3px 11px; border-radius: 8px; background: #fff; border: 1px dashed #cfcbdb; }
-.known em { flex: none; font-size: 13px; color: var(--ink3); }
-.known b { font: 600 14px/1.5 var(--mono); color: #a7a2ba; text-align: right; }
-.known .yes { border-style: solid; border-color: #d8d4e4; animation: rise .3s; } .known .yes b { color: var(--ink); }
+.known { margin: 0 0 13px; }
+.known h2 { margin: 0 0 6px; font-size: 13px; }
+.known div { display: grid; grid-template-columns: auto auto 1fr; gap: 5px; }
+.known span { padding: 5px 8px 6px; border-radius: 10px; background: #faf9fc; border: 1px dashed #cfcbdb; }
+.known em { display: block; font-size: 11.5px; line-height: 1.5; color: var(--ink3); white-space: nowrap; }
+.known b { display: block; font: 600 12.5px/1.45 var(--mono); color: #a7a2ba; overflow-wrap: anywhere; }
+.known .yes { border-style: solid; border-color: #d8d4e4; background: #fff; animation: rise .3s; } .known .yes b { color: var(--ink); }
 .known .prod { background: #fdeeee; border-color: #efb9b9; } .known .prod b { color: #b3222f; }
 .known .dev { background: #ecf7f1; border-color: #b5dfca; } .known .dev b { color: var(--green); }
 
