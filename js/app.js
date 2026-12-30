@@ -71,7 +71,7 @@ const makeWin = ({ env }) => (env === 'linux' ? new WinExplorer() : env === 'mac
  * 홈과 실습 화면에서 똑같은 목록을 연다. 고른 환경은 과정마다 따로 기억하고(store.os[과정의 id]), 비어 있으면 그 과정에 어울리는 환경으로 연다. */
 const courseNow = (id) => courseOn(id, store.os[id]);
 const osButton = (id, { tint, name } = courseNow(id).os) => `<button class="os-now" popovertarget="oses-${id}" title="실습 환경 고르기" style="--c:${tint}"><i></i><b>${name}</b>${icon('down', 14)}</button>`;
-function osMenu(root, id, note) {
+function osMenu(root, id, note, busy) { // busy() → 바꾸면 사라질 작업이 있는가
   const { name: course, os } = COURSES[id];
   const btn = $(`[popovertarget=oses-${id}]`, root);
   const row = (badge, name, about) => `<span class="k-badge">${badge}</span><span><b>${name}</b><em>${about}</em></span>`;
@@ -83,9 +83,9 @@ function osMenu(root, id, note) {
     const r = btn.getBoundingClientRect();
     const below = innerHeight - r.bottom > 420 || r.top < innerHeight / 2; // 아래에 자리가 모자라면 단추 위로 연다
     box.style.cssText = `--x:${r.left}px;${below ? `--y:${r.bottom + 7}px` : `--y:${innerHeight - r.top + 7}px;top:auto;bottom:var(--y)`}`;
-    box.innerHTML = `<p><b>실습 환경 고르기</b><span>${course}에만 적용돼요</span></p>
+    box.innerHTML = `<p><b>실습 환경 고르기</b><span>${course}에만 적용돼요</span></p>${busy?.() ? '<p class="lose">바꾸면 지금까지 만든 파일과 옮긴 위치가 사라져요. 되돌리기로도 살릴 수 없어요.</p>' : ''}
       ${pick('', row(icon('check', 16), '추천 환경', `${DISTROS[os].best} ${DISTROS[os].name}로 열어요.`))}
-      <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`, v.name + (v.end ? ', 지원 끝남' : ''))).join('')}</div></li>`).join('')}</ul>
+      <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`, DISTROS[v.id].name + (v.end ? ', 지원 끝남' : ''))).join('')}</div></li>`).join('')}</ul>
       <p class="fine">${note}</p>`;
   });
   box.addEventListener('click', (e) => {
@@ -139,7 +139,7 @@ class Lab {
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-p]')) { e.preventDefault(); this.ask(e, true); } }); // 같은 Enter가 말풍선의 첫 단추까지 누르지 않게
     this.menu();
-    osMenu(this.el, id, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.');
+    osMenu(this.el, id, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.', () => this.past.length > 0);
   }
 
   /* 단원 메뉴. 바깥을 누르거나 Esc를 치면 닫히는 일은 브라우저(popover)가 맡는다. */
@@ -393,7 +393,7 @@ class Lab {
       big: () => { this.big = !this.big; this.layout(); this.refit(); this.term.focus(); },
       read: () => { const open = $('.g-scroll', this.guide).classList.toggle('open'); b.setAttribute('aria-expanded', open); $('span', b).textContent = $('span', b).textContent.replace(/\S+$/, open ? '접기' : '펼치기'); },
       hint: () => { this.hints++; this.drawHints(); },
-      term: () => { this.desk.scrollIntoView({ behavior: 'smooth' }); this.term.focus(); },
+      term: () => { this.desk.scrollIntoView(); this.term.focus(); },
       answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
     })[b.dataset.do]();
   }
