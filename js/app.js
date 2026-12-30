@@ -179,6 +179,8 @@ class Lab {
     this.buttons();
   }
   show(which) {
+    if (this.shown === this.shot && this.side === which) return; // 이미 그 모습이면 깜빡이지 않게 그대로 둔다
+    Object.assign(this, { shown: this.shot, side: which });
     const { a, b, acts, name } = this.shot;
     const view = which === 'a' ? { a, b: a, acts: [], name: '' } : { a, b, acts, name };
     this.win?.update(view);

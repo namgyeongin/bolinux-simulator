@@ -1,6 +1,6 @@
 'use strict';
 /* 창 모양과 파일 화면
- *   기초     Ubuntu 바탕화면의 터미널 창 + 따로 떨어진 Windows 탐색기
+ *   기초     Ubuntu 바탕화면의 터미널 창 + 따로 떨어진 Windows 탐색기와 메모장
  *   개발자용 VS Code 창(프로젝트 탐색기 + 편집기 + 터미널)
  *   운영자용 MobaXterm 창(서버 탭 + 원격 파일 목록 + 터미널)
  *
@@ -46,20 +46,21 @@ class WinExplorer {
         <div class="w-foot"><span></span><em>터미널의 현재 위치를 따라가요</em></div>
       </div>
     </section>`);
+    this.note = new Notepad();
+    this.el.append(this.note.el);
   }
 
   update({ a, b, acts, name }) {
     const cwd = b.cwd;
     const act = (...kinds) => acts.filter((k) => kinds.includes(k.k));
     const found = act('find')[0];
-    const [saved] = act('sink'); // 결과를 파일로 저장했으면 읽은 파일 대신 저장한 파일을 미리 보여준다
-    const read = saved ? saved.path : act('lines').find((k) => k.paths[0])?.paths[0];
+    const files = found ? [] : this.opened(a, b, acts);
     const all = act('list').some((k) => k.all);
     const moved = act('copy', 'move')[0];
     const other = act('list', 'new', 'touch', 'del', 'sink').map((k) => (k.k === 'list' ? k.path : upOf(k.path))).find((p) => p !== cwd);
-    // 두 폴더가 함께 바뀌거나 다른 폴더를 들여다볼 때는 나란히 보여준다
-    const dirs = moved ? [...new Set([upOf(moved.from), upOf(moved.to)])] : [...new Set([cwd, other || cwd])];
-    const picked = new Set(act('list').filter((k) => k.one).map((k) => joinOf(k.path, k.names[0])));
+    // 두 폴더가 함께 바뀌거나 다른 폴더를 들여다볼 때는 나란히 보여준다. 메모장에 가리지 않게 연 파일이 있는 폴더가 먼저다
+    const dirs = moved ? [...new Set([upOf(moved.from), upOf(moved.to)])] : [...new Set([files[0] ? upOf(files[0].path) : cwd, cwd, other || cwd])];
+    const picked = new Set([...files.map((f) => f.path), ...act('list').filter((k) => k.one).map((k) => joinOf(k.path, k.names[0]))]);
 
     $('.w-tab b', this.el).textContent = nameOf(cwd);
     $('.w-addr span', this.el).textContent = cwd;
@@ -71,7 +72,7 @@ class WinExplorer {
     const main = $('.w-main', this.el);
     if (found) main.innerHTML = this.results(found, b);
     else main.innerHTML = dirs.map((dir) => this.pane(dir, compareDir(dir, a, b, all), dirs.length > 1, picked)).join('');
-    if (read && !found && dirs.length === 1) main.append(this.preview(read, b, saved?.how === '>>' ? 'tail' : name));
+    this.note.open(files);
     main.classList.toggle('in', a.cwd !== cwd);
     const count = compareDir(cwd, a, b, all).filter((x) => x.state !== 'gone').length;
     $('.w-foot span', this.el).textContent = found ? `${found.hits.length}개 항목` : `${count}개 항목`;
@@ -89,12 +90,62 @@ class WinExplorer {
       .map(({ path, n }) => `<div class="w-row found"><span>${fileArt(n.name, n.dir, 18)}<b>${esc(n.name || '/')}</b></span><span class="w-path">${esc(upOf(path))}</span></div>`).join('');
     return `<div class="w-pane"><div class="w-row head found"><span>이름</span><span>폴더 경로</span></div><div class="w-list">${rows || '<div class="w-empty">검색 조건과 일치하는 항목이 없습니다.</div>'}</div></div>`;
   }
-  preview(path, { fs }, name) {
-    const lines = plain(fs.at(path)?.text || '').split('\n');
-    const some = name === 'tail' ? lines.slice(-40) : lines.slice(0, 40);
-    const box = el(`<div class="w-pane w-read"><p>${fileArt(nameOf(path), false, 14)}<b>${esc(nameOf(path))}</b><em>미리 보기</em></p><pre>${esc(some.join('\n'))}</pre></div>`);
-    if (name === 'tail') requestAnimationFrame(() => { $('pre', box).scrollTop = 1e6; });
-    return box;
+  /* 명령이 읽거나 저장한 파일을 메모장으로 연다. 결과를 저장했으면 읽은 파일 대신 저장한 파일을 연다. */
+  opened(a, b, acts) {
+    const text = (s, path) => s.fs.at(path)?.text || '';
+    const saved = acts.find((k) => k.k === 'sink');
+    if (saved) {
+      const first = saved.how === '>>' ? text(a, saved.path).split('\n').length - 1 : 0; // 새로 쓴 첫 줄
+      return [{ path: saved.path, rows: chunks(text(b, saved.path)), mark: 'new', on: (i) => i >= first, first }];
+    }
+    const { paths = [], keep } = acts.find((k) => k.k === 'lines') || {};
+    const kept = new Set(keep);
+    let base = 0;
+    return paths.filter(Boolean).map((path) => {
+      const rows = chunks(text(b, path));
+      const from = base;
+      base += rows.length;
+      const part = rows.some((_, i) => !kept.has(from + i)); // head와 tail은 파일의 일부만 출력한다
+      const on = (i) => !!keep && part && kept.has(from + i);
+      return { path, rows, mark: 'sel', on, first: Math.max(0, rows.findIndex((_, i) => on(i))) };
+    });
+  }
+}
+
+/* ── Windows 11 메모장 ────────────────────────────────────── */
+
+const NOTE_ROWS = 500; // 긴 파일은 강조할 줄 근처만 그린다
+
+class Notepad {
+  constructor() {
+    this.el = el('<section class="n-win" aria-label="메모장" hidden></section>');
+    this.el.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-i]');
+      if (e.target.closest('.i-x')) this.open([]);
+      else if (tab) this.draw(Number(tab.dataset.i));
+    });
+  }
+  /* files = [{ path, rows 줄 목록, on(i) 강조할 줄인가, mark 강조하는 까닭(sel 출력한 줄, new 새로 쓴 줄), first 강조할 첫 줄 }] */
+  open(files) {
+    this.files = files;
+    this.el.hidden = true;
+    if (!files.length) return;
+    void this.el.offsetWidth; // 이미 열려 있었어도 새로 여는 움직임이 보이게
+    this.el.hidden = false;
+    this.draw(0);
+  }
+  draw(now) {
+    const { path, rows, on, mark, first } = this.files[now];
+    const from = Math.max(0, Math.min(first, rows.length - NOTE_ROWS));
+    const size = [...rows.join('')].length;
+    this.el.innerHTML = `
+      <div class="n-tabs">${this.files.map((f, i) => `<span class="${i === now ? 'on' : ''}" data-i="${i}" title="${esc(f.path)}">${art('notepad', 16)}<b>${esc(nameOf(f.path))}</b>${icon('x', 11)}</span>`).join('')}${icon('plus', 13)}<span class="w-ctl">${icon('min')}${icon('max', 14)}${icon('x')}</span></div>
+      <div class="n-menu"><span>파일</span><span>편집</span><span>보기</span>${icon('gear', 15)}</div>
+      <div class="n-text">${rows.slice(from, from + NOTE_ROWS).map((row, i) => `<p class="${on(from + i) ? mark : ''}">${esc(plain(row)) || '<br>'}</p>`).join('')}</div>
+      <div class="n-foot"><span>줄 ${first + 1}, 열 1</span><span>${size.toLocaleString()}자</span><span>100%</span><span>Unix (LF)</span><span>UTF-8</span></div>`;
+    const text = $('.n-text', this.el);
+    const at = first && text.children[first - from];
+    if (at) text.scrollTop = at.offsetTop - text.offsetTop - text.clientHeight / 3;
   }
 }
 

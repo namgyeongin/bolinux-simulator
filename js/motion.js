@@ -588,7 +588,7 @@ function flowScene(m, box, { pipe }) {
   const steps = [];
   if (inputs[0]) {
     const [c] = cards;
-    steps.push({ say: src.paths.length > 1 ? `파일 ${src.paths.length}개에 모두 ${c.lines.length.toLocaleString()}줄이 들어 있어요.` : `${ticks(c.name)}에는 ${c.lines.length.toLocaleString()}줄이 들어 있어요.`, run: () => m.pop(c.el) });
+    steps.push({ say: src.paths.length > 1 ? `파일 ${src.paths.length}개에 모두 ${c.lines.length.toLocaleString()}줄이 들어 있어요.` : `${ticks(c.name)}에는 ${c.lines.length.toLocaleString()}줄이 들어 있어요.`, run: () => m.pop(c.el), commit: !sink }); // 읽을 때는 파일을 여는 순간 메모장도 함께 열린다
   }
   pipe.forEach((t, i) => {
     const from = inputs[i];

@@ -55,6 +55,12 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
   <rect x="1.800" y="6.500" width="16.400" height="10.500" rx="1.900" fill="url(#g-front)"/>
   <path d="M3.700 6.900h12.600c.9 0 1.500.6 1.500 1.500" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width=".7"/>
 </symbol>
+<symbol id="notepad" viewBox="0 0 20 20">
+  <rect x="3" y="3.200" width="14" height="15" rx="2" fill="#f7fbff" stroke="#7fa9cf" stroke-width=".7"/>
+  <path d="M3 5.200c0-1.100.9-2 2-2h10c1.100 0 2 .9 2 2v2.300H3z" fill="#2f9be6"/>
+  <path d="M6 1.800v3M10 1.800v3M14 1.800v3" stroke="#1b5f99" stroke-width="1.300" stroke-linecap="round"/>
+  <path d="M5.800 10.200h8.400M5.800 12.700h8.400M5.800 15.200h5" stroke="#8fb4d4" stroke-width="1" stroke-linecap="round"/>
+</symbol>
 <symbol id="file" viewBox="0 0 20 20">
   <path d="M5.500 1.900h6.200l4.300 4.300v10.400c0 .8-.7 1.500-1.500 1.500h-9c-.8 0-1.500-.7-1.500-1.500V3.400c0-.8.7-1.500 1.500-1.500z" fill="#fff" stroke="#A9B0BF" stroke-width=".8"/>
   <path d="M11.700 1.900v3.100c0 .7.500 1.200 1.200 1.200H16z" fill="#E3E7EF" stroke="#A9B0BF" stroke-width=".8" stroke-linejoin="round"/>
