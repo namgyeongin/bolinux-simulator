@@ -110,7 +110,7 @@ const MAC_SAYS = [
 function optionsFirst(t) {
   const words = t.words.map((w) => w.raw);
   const front = [];
-  for (let i; (i = words.findIndex((x, k) => k && /^-./.test(x))) > 0;) front.push(...words.splice(i, splitOption(t.name, words[i], true).some((x) => x.opt?.val && x.value === undefined) ? 2 : 1));
+  for (let i; (i = words.findIndex((x, k) => k && /^-./.test(x))) > 0;) front.push(...words.splice(i, splitOption(t.name, words[i], DISTROS.mac).some((x) => x.opt?.val && x.value === undefined) ? 2 : 1));
   return [words[0], ...front, ...words.slice(1)].join(' ');
 }
 

@@ -237,5 +237,21 @@ export default function testEngine({ app, check, run }) {
     [BOTH, 'history -1', /^bash: history: -1: invalid option\n/, 2],
     [BOTH, 'help ls', /^bash: help: no help topics match `ls'\./, 1],
   ]);
+  /* ── 버전마다 있고 없는 옵션 ── */
+  rows([
+    ['rhel9 ubuntu22', 'ls --zero', "ls: unrecognized option '--zero'\nTry 'ls --help' for more information.\n", 2],
+    ['rhel9 debian12', 'wc --total=never memo.txt', "wc: unrecognized option '--total=never'\nTry 'wc --help' for more information.\n", 1],
+    ['rhel9', 'find -files0-from a', /^find: unknown predicate `-files0-from'/, 1],
+    ['ubuntu26', 'grep -u a memo.txt', /^grep: invalid option -- 'u'\n/, 2],
+    ['ubuntu24 debian12', 'sh -k a.sh', 'sh: 0: Illegal option -k\n', 2],
+    ['ubuntu24', 'sh --posix a.sh', 'sh: 0: Illegal option --\n', 2],
+    ['rhel9', 'less --wordwrap memo.txt', 'There is no wordwrap option ("less --help" for help)\n'],
+    [BOTH, 'ls -C memo.txt report.txt | cat', 'memo.txt  report.txt\n'],
+    ['mac', 'ls -1C', /^box/],
+  ]);
+  const limited = (os, line) => !!run(start(os), line).sim;
+  check('있는 버전에서는 뜻을 알려 준다', [limited('ubuntu24', 'ls --zero'), limited('debian13', 'wc --total=never memo.txt'), limited('ubuntu24', 'grep -u a memo.txt'), limited('rhel9', 'sh -k a.sh'), limited('debian13', 'less --wordwrap memo.txt')].join(), 'true,true,true,true,true');
+  check('다른 버전에만 있는 옵션이라고 알려 준다', coach(run(start('rhel9'), 'ls --zero')).title, '이 환경에는 없는 옵션이에요');
+
   check('특수 권한은 제한이라고 알린다', ['chmod 4755 a', 'chmod u+s a', 'chmod g+w,+t a', 'mkdir -m 1777 a'].map((line) => !!run(start('rhel9'), line).sim).join(), 'true,true,true,true');
 }

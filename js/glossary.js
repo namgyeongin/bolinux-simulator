@@ -165,7 +165,7 @@ const ERROR_KO = {
   'parse error near': '**이 근처에서 문장을 읽지 못했다**는 뜻이에요.', 'string not in pwd': '**이동할 곳을 두 개 적어서** 읽지 못했다는 뜻이에요.', 'sure you want to delete': '**정말 지울지** 물어보는 말이에요.', usage: '바르게 쓰는 방법을 알려 주는 줄이에요. 대괄호 안은 적지 않아도 돼요.',
   'the following required arguments were not provided': '**꼭 적어야 하는 것이 빠졌다**는 뜻이에요. 빠진 것은 다음 줄에 나와요.', 'a value is required for': '이 옵션 뒤에 **값을 적어야 한다**는 뜻이에요.', 'unexpected argument': '**모르는 옵션**이라는 뜻이에요.', 'to pass': '`-`로 시작하는 이름을 다루려던 것이라면 앞에 `--`를 적으라는 안내예요.',
   'cannot be used with': '**함께 쓸 수 없는 옵션**이라는 뜻이에요.', 'invalid digit found in string': '**숫자를 잘못 적었다**는 뜻이에요.', 'invalid operator': '**권한을 잘못 적었다**는 뜻이에요.', 'omitting directory': '**폴더를 건너뛰었다**는 뜻이에요.', 'is not in the sudoers file': '**관리자 권한을 쓸 수 있는 계정이 아니다**는 뜻이에요.',
-  'extra operand': '**적은 것이 너무 많다**는 뜻이에요. 뒤에 나온 것을 빼면 돼요.', 'no such user': '**그런 계정이 없다**는 뜻이에요.', 'conflicting matchers specified': '**찾는 방식을 두 가지나 골랐다**는 뜻이에요.',
+  'There is no': '**그런 옵션은 없다**는 뜻이에요.', 'extra operand': '**적은 것이 너무 많다**는 뜻이에요. 뒤에 나온 것을 빼면 돼요.', 'no such user': '**그런 계정이 없다**는 뜻이에요.', 'conflicting matchers specified': '**찾는 방식을 두 가지나 골랐다**는 뜻이에요.',
   'character class syntax is': '`[:digit:]` 같은 표시는 **대괄호 안에 한 번 더 넣어야 한다**는 뜻이에요.', 'Invalid regular expression': '**찾을 글자의 기호를 잘못 적었다**는 뜻이에요.', 'Unmatched': '**짝이 맞지 않는 괄호**가 있다는 뜻이에요.', 'Trailing backslash': '**`\\` 뒤에 글자가 빠졌다**는 뜻이에요.',
   'are incompatible': '**함께 쓸 수 없는 옵션**이라는 뜻이에요.', 'invalid maximum depth': '**단계 수를 잘못 적었다**는 뜻이에요.', 'summarizing conflicts with': '합계만 보여 달라는 `-s`와 **함께 쓸 수 없다**는 뜻이에요.', 'summarizing is the same as': '`-s`와 **같은 뜻이라 둘 다 적을 필요가 없다**는 알림이에요.',
   'invalid -size type': '**크기의 단위를 잘못 적었다**는 뜻이에요.', 'Unknown argument to -type': '**그런 종류는 없다**는 뜻이에요.', 'possible unquoted pattern': '별표를 **따옴표로 감싸지 않은 것 같다**는 귀띔이에요.', 'no help topics match': '**설명해 줄 것이 없다**는 뜻이에요.',
@@ -178,7 +178,7 @@ const LINES_KO = [
   ['', /^([-dl])([-rwxsS]{3})([-rwxsS]{3})([-rwxtT]{3})(\.?) +(\d+) +(\S+) +(\S+) +(\S+) +(\w{3} +\d+ +[\d:]+) +(.+)$/, (m) => [
     `맨 앞 한 글자는 종류예요. ${m[1] === 'd' ? '`d`는 **폴더**(directory)예요.' : m[1] === 'l' ? '`l`은 다른 곳을 가리키는 **링크**예요.' : '`-`는 **파일**이에요.'}`,
     `**소유자** ${m[7]}의 권한이에요: ${canList(bitsOf(m[2]))}`, `**그룹** ${m[8]}에 속한 사람들의 권한이에요: ${canList(bitsOf(m[3]))}`, `**그 외 모든 사람**의 권한이에요: ${canList(bitsOf(m[4]))}`,
-    '레드햇 계열의 리눅스에서 붙는 점이에요. SELinux라는 보안 기능이 이 파일도 지키고 있다는 표시예요. 권한 자체와는 상관없어요.',
+    '이 파일에 SELinux라는 보안 기능의 **꼬리표**가 붙어 있다는 표시예요. 레드햇 계열의 리눅스에서 자주 보여요. 점이 있다고 막혀 있다는 뜻은 아니에요.',
     '이것을 가리키는 이름의 수(링크 수)예요. 지금은 신경 쓰지 않아도 돼요.', '**소유자**예요. 이것의 주인인 계정이에요.', '**그룹**이에요. 이 그룹에 속한 계정에는 가운데 세 글자의 권한이 적용돼요.',
     '**크기**예요. 단위가 없으면 바이트예요.', '**마지막으로 수정한 때**예요. 월, 일, 시각 순서예요.', m[1] === 'd' ? '**폴더 이름**이에요.' : '**파일 이름**이에요.']],
   ['ls', /^(total) (\S+)$/, (m, { mac }) => ['목록에 나온 것들이 디스크에서 차지하는 크기의 합이에요.', `크기의 합이에요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}. 파일 개수가 아니에요.`]],
@@ -212,7 +212,7 @@ function sourceOf(res) {
     }
   }
   const mac = !!res && !!osOf(Shell.host(res.was)).mac;
-  const used = (name, keys) => traces.some((t) => t.name === name && t.argv.slice(1).some((a) => /^-./.test(a) && splitOption(name, a, mac).some((x) => x.opt?.key && keys.includes(x.opt.key))));
+  const used = (name, keys) => traces.some((t) => t.name === name && t.argv.slice(1).some((a) => /^-./.test(a) && splitOption(name, a, res && osOf(Shell.host(res.was))).some((x) => x.opt?.key && keys.includes(x.opt.key))));
   const grep = traces.findLast((t) => t.name === 'grep')?.acts.find((x) => x.k === 'lines');
   return { ahead: [used('ls', 'i') && '파일마다 붙은 **고유 번호**(inode)예요.', used('ls', 's') && `디스크에서 **차지하는 크기**예요. ${mac ? '맥은 512바이트를 1로 세요' : '단위가 없으면 KB예요'}.`].filter(Boolean),
     numbered: used('cat', 'nb') || used('less', 'N'), signs: used('cat', 'AETvet'), found: grep && { named: [...grep.named].sort((a, b) => b.length - a.length), number: used('grep', 'n'), how: grep.how },

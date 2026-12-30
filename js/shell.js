@@ -443,7 +443,7 @@ class Ctx {
       this.t.help = true;
       const none = this.mac && MAC_USAGE[name] && name !== 'grep'; // 맥의 기본 명령에는 대개 --help가 없다
       if (none) this.fail(usage(this, "unrecognized option '--help'").message);
-      this.r.out.push({ fd: 'sim', s: helpText(name, this.mac) });
+      this.r.out.push({ fd: 'sim', s: helpText(name, this.os) });
       return none ? 1 : 0;
     }
     let code;
@@ -451,7 +451,7 @@ class Ctx {
       code = cmd.run(args, this) || 0;
     } catch (e) {
       if (!(e instanceof Usage)) throw e;
-      code = this.fail(e.message, ['ls', 'grep', 'sort', 'cd', 'pwd', 'history'].includes(name) ? 2 : 1);
+      code = this.fail(e.message, ['ls', 'grep', 'sort', 'cd', 'pwd', 'history', 'bash', 'sh'].includes(name) ? 2 : 1);
     }
     return code === 2 && this.mac && !GNU_LIKE.includes(name) ? 1 : code; // 맥에서 실패를 2로 알리는 명령은 grep과 sort뿐이다
   }

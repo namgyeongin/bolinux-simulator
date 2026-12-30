@@ -37,7 +37,7 @@ const when = (ms) => {
 };
 
 /* 옵션과 대상을 나눈다. → { o: 옵션 글자마다 true나 값, rest: 대상, all: [글자, 값]을 적은 순서대로 }
- * bad(글자)는 모르는 옵션일 때 낼 오류. 셸에 들어 있는 명령은 문장이 다르다. */
+ * bad(글자, 적은 말)는 모르는 옵션일 때 낼 오류. 셸에 들어 있는 명령은 문장이 다르다. */
 function options(c, args, bad) {
   const { name } = c.t;
   const free = !c.mac || GNU_LIKE.includes(name); // 이름 뒤에 적은 옵션도 읽는가
@@ -51,8 +51,8 @@ function options(c, args, bad) {
       rest.push(...args.slice(i));
       break;
     }
-    for (const { word, opt, value } of splitOption(name, a, c.mac)) {
-      if (!opt) throw bad ? bad(word[1]) : usage(c, word.startsWith('--') ? `unrecognized option '${a}'` : `invalid option -- '${word[1]}'`);
+    for (const { word, opt, value } of splitOption(name, a, c.os)) {
+      if (!opt) throw bad ? bad(word[1], word) : usage(c, word.startsWith('--') ? `unrecognized option '${a}'` : `invalid option -- '${word[1]}'`);
       if (value !== undefined && !opt.val && !(opt.long[0] === 'update' && c.os.core >= 9.3)) throw usage(c, `option '--${opt.long.find((x) => x.startsWith(word.slice(2)))}' doesn't allow an argument`);
       if (!opt.runs) throw notHere(name, word, opt);
       const v = !opt.val || value !== undefined ? value ?? true : args[++i];
@@ -505,9 +505,9 @@ const eachUser = (c, names, show) => (names.length ? names : [c.who.name]).reduc
 }, 0);
 
 const BUILTIN = ['pwd', 'cd', 'echo', 'exit', 'history', 'help']; // 따로 있는 프로그램이 아니라 셸이 직접 하는 명령
-const helpText = (name, mac) => {
+const helpText = (name, os) => {
   const { ko, gist } = CMDS[name];
-  const list = optionsOf(name, mac).filter((x) => x.runs && !x.form);
+  const list = optionsOf(name, os).filter((x) => x.runs && !x.form);
   const w = Math.max(...list.map((x) => optionName(x).length));
   return [`${name} · ${ko}`, gist, ...list.map((x) => `  ${optionName(x).padEnd(w)}  ${x.note}`)].join('\n');
 };
@@ -758,7 +758,9 @@ const CMDS = {
   less: {
     ko: '화면 단위로 읽기', gist: '긴 파일을 한 화면씩 넘기며 읽어요. q를 누르면 나와요.', label: () => '읽을 파일',
     run(args, c) {
-      const { o, rest } = options(c, args);
+      const lacks = (a) => /^-./.test(a) && splitOption('less', a, c.os).find((x) => !x.opt)?.word; // 모르는 옵션은 알리기만 하고 파일은 그대로 보여준다
+      args.filter(lacks).forEach((a) => c.err(`There is no ${lacks(a).replace(/^--/, '')} option ("less --help" for help)\n`));
+      const { o, rest } = options(c, args.filter((a) => !lacks(a)));
       if (!rest.length && c.t.in === null) return c.fail('Missing filename ("less --help" for help)');
       const { got, bad } = read(c, rest, { say: (p, why, dir) => (dir ? `${p} is a directory` : `${p}: ${why}`) });
       if (!got.length) return bad;
@@ -799,7 +801,7 @@ const CMDS = {
       const miss = (a) => { throw new Usage(`find: missing argument to \`${a}'`); };
       let i = 0;
       while (i < args.length && args[i][0] !== '-') i++;
-      const lead = c.mac && args[0]?.length === 2 && splitOption('find', args[0], true)[0].opt;
+      const lead = c.mac && args[0]?.length === 2 && splitOption('find', args[0], c.os)[0].opt;
       if (lead) throw notHere('find', args[0], lead);
       if (c.mac && !i) { // 맥은 시작할 곳을 꼭 적어야 한다. 적지 않으면 -name의 글자를 하나씩 옵션으로 읽는다
         const bad = [...(args[0] || '')].find((k) => !'-HLPEXdsxf'.includes(k));
@@ -813,11 +815,11 @@ const CMDS = {
       for (; i < args.length; i++) {
         const a = args[i];
         if (a[0] !== '-') {
-          const glob = splitOption('find', args[i - 2] || '')[0].opt?.val ? `\nfind: possible unquoted pattern after predicate \`${args[i - 2]}'?` : '';
+          const glob = splitOption('find', args[i - 2] || '', c.os)[0].opt?.val ? `\nfind: possible unquoted pattern after predicate \`${args[i - 2]}'?` : '';
           throw new Usage(`find: paths must precede expression: \`${a}'${glob}`);
         }
         const key = a.slice(1);
-        const [{ opt }] = splitOption('find', a, c.mac);
+        const [{ opt }] = splitOption('find', a, c.os);
         if (!opt) throw new Usage(`find: unknown predicate \`${a}'`);
         if (!opt.runs) throw notHere('find', a, opt);
         if (key === 'empty') { tests.push((n) => (n.dir ? !n.kids.size : !c.fs.size(n))); continue; }
@@ -1164,8 +1166,8 @@ const CMDS = {
   df: {
     ko: '디스크 남은 공간', gist: '디스크마다 전체, 사용량, 남은 공간을 보여줘요.',
     run(args, c) {
-      if (c.mac) throw new Sim('맥의 df는 표의 모양이 달라요. 이 실습에서는 리눅스 서버의 df만 지원해요.');
       const { o, rest } = options(c, args);
+      if (c.mac) throw new Sim('맥의 df는 표의 모양이 달라요. 이 실습에서는 리눅스 서버의 df만 지원해요.');
       const disks = c.host.disks || [{ dev: '/dev/sda2', size: 50 * 1024 ** 3, base: 12 * 1024 ** 3, at: '/' }];
       const holds = (d, path) => d.at === '/' || path === d.at || path.startsWith(d.at + '/');
       let code = 0;
@@ -1290,7 +1292,7 @@ const CMDS = {
     run(args, c) {
       if (args.length && c.mac) throw new Sim(`맥의 셸(zsh)에는 \`help\`가 없어요. 명령 이름 뒤에 \`--help\`를 붙이면 이 실습의 도움말을 볼 수 있어요.`);
       if (args.length && !BUILTIN.includes(args[0])) return c.fail(`${c.r.bash}: help: no help topics match \`${args[0]}'.  Try \`help help' or \`man -k ${args[0]}' or \`info ${args[0]}'.`);
-      if (args.length) return c.r.out.push({ fd: 'sim', s: helpText(args[0], c.mac) }) && 0;
+      if (args.length) return c.r.out.push({ fd: 'sim', s: helpText(args[0], c.os) }) && 0;
       const names = Object.keys(CMDS).filter((n) => c.host.disks || !(n === 'ssh' ? Object.keys(c.w.hosts).length < 2 : ['df', 'du'].includes(n)));
       c.r.out.push({ fd: 'sim', s: '쓸 수 있는 명령이에요. 이름 뒤에 --help를 붙이면 옵션을 볼 수 있어요.\n' + names.map((n) => `  ${n.padEnd(10)}${CMDS[n].ko}`).join('\n') });
     },
@@ -1300,7 +1302,8 @@ for (const sh of ['bash', 'sh']) {
   CMDS[sh] = {
     ko: '스크립트 실행', gist: '파일에 적힌 명령을 위에서부터 차례로 실행해요.', label: () => '실행할 파일',
     run(args, c) {
-      const { rest } = options(c, args);
+      const dash = sh === 'sh' && c.os.family === 'debian';
+      const { rest } = options(c, args, (key, word) => new Usage(dash ? `sh: 0: Illegal option -${key}` : `${sh}: ${word}: invalid option\nUsage:\t${sh} [GNU long option] [option] ...\n\t${sh} [GNU long option] [option] script-file ...`));
       if (!rest.length) throw new Sim('실행할 파일 이름을 함께 적어 주세요.');
       return c.script(rest[0], false);
     },

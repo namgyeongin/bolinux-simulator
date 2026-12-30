@@ -3,7 +3,7 @@
  *
  * 컴퓨터(host)의 os에 아래의 id를 적으면 그 환경처럼 움직인다. 적지 않으면 ubuntu24다.
  *   종류  { kind 이름, about 고를 때 보이는 소개, tint 바탕화면과 표시에 쓰는 색, family debian | rhel | mac, pkg 프로그램을 설치하는 명령, admin 관리자 그룹, alias 미리 만들어 둔 줄임말, host 컴퓨터 이름 }
- *   버전  { id, ver, core 기본 명령(GNU coreutils)의 버전, umask 새로 만들 때 끄는 권한, home 홈 폴더의 권한, kernel [uname -r, uname -v], etc 버전이 적힌 파일, says 기준과 다른 문장
+ *   버전  { id, ver, core 기본 명령(GNU coreutils)의 버전, less less의 버전, umask 새로 만들 때 끄는 권한, home 홈 폴더의 권한, kernel [uname -r, uname -v], etc 버전이 적힌 파일, says 기준과 다른 문장
  *          best 고르지 않았을 때 이 환경으로 여는 이유(과정의 os), end 지원이 끝난 때, selinux 권한 뒤에 점이 붙는가, once uname -a에 CPU 종류를 한 번만 적는가, plain grep이 찾은 글자를 칠하지 않는가 }
  *
  * 오류는 실행 기록(trace)에 기준 문장 그대로 남긴다. 해설과 모션그래픽이 그 문장을 읽기 때문이다.
@@ -95,7 +95,7 @@ const RUST_SAYS = [
 
 /* ── 종류와 버전 ─────────────────────────────────────────── */
 
-const ALIAS = { ll: 'ls -alF', la: 'ls -A', l: 'ls -F' }; // 우분투가 미리 만들어 둔 줄임말
+const ALIAS = { ll: 'ls -alF', la: 'ls -A', l: 'ls -CF' }; // 우분투가 미리 만들어 둔 줄임말
 const aliasOf = (name, { alias } = { alias: ALIAS }) => (Object.hasOwn(alias, name) ? alias[name] : undefined);
 const debianFiles = (name, id, like, ver, full, code) => ({ 'os-release': `PRETTY_NAME="${name} ${full}"\nNAME="${name}"\nVERSION_ID="${ver}"\nVERSION="${full.includes('(') ? full : `${full} (${code})`}"\nVERSION_CODENAME=${code.split(' ')[0].toLowerCase()}\nID=${id}\n${like}` });
 const ubuntuFiles = (ver, full, code) => debianFiles('Ubuntu', 'ubuntu', 'ID_LIKE=debian\n', ver, full, code);
@@ -109,50 +109,50 @@ const OS_KINDS = [
   {
     kind: 'Ubuntu', tint: '#e95420', about: 'PC와 개발 서버에서 많이 써요.', family: 'debian', pkg: 'apt', admin: 'sudo', alias: ALIAS, host: 'ubuntu', umask: 0o002, home: 0o750,
     versions: [
-      { id: 'ubuntu26', ver: '26.04', core: 9.7, once: true, kernel: ['7.0.0-14-generic', '#14-Ubuntu SMP PREEMPT_DYNAMIC Wed Apr 15 11:28:57 UTC 2026'], etc: ubuntuFiles('26.04', '26.04.1 LTS', 'Resolute Raccoon'), says: RUST_SAYS },
-      { id: 'ubuntu24', best: '개발환경에서 많이 쓰는', ver: '24.04', core: 9.4, kernel: ['6.8.0-45-generic', '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024'], etc: ubuntuFiles('24.04', '24.04.1 LTS', 'Noble Numbat'), says: [TARGET_9] },
-      { id: 'ubuntu22', ver: '22.04', core: 8.32, kernel: ['5.15.0-25-generic', '#25-Ubuntu SMP Wed Mar 30 15:54:22 UTC 2022'], etc: ubuntuFiles('22.04', '22.04 LTS', 'Jammy Jellyfish'), says: [SUDO_OLD] },
+      { id: 'ubuntu26', ver: '26.04', core: 9.7, less: 668, once: true, kernel: ['7.0.0-14-generic', '#14-Ubuntu SMP PREEMPT_DYNAMIC Wed Apr 15 11:28:57 UTC 2026'], etc: ubuntuFiles('26.04', '26.04.1 LTS', 'Resolute Raccoon'), says: RUST_SAYS },
+      { id: 'ubuntu24', best: '개발환경에서 많이 쓰는', ver: '24.04', core: 9.4, less: 590, kernel: ['6.8.0-45-generic', '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024'], etc: ubuntuFiles('24.04', '24.04.1 LTS', 'Noble Numbat'), says: [TARGET_9] },
+      { id: 'ubuntu22', ver: '22.04', core: 8.32, less: 590, kernel: ['5.15.0-25-generic', '#25-Ubuntu SMP Wed Mar 30 15:54:22 UTC 2022'], etc: ubuntuFiles('22.04', '22.04 LTS', 'Jammy Jellyfish'), says: [SUDO_OLD] },
     ],
   },
   {
     kind: 'Debian', tint: '#c8174f', about: '우분투의 바탕이에요. 서버와 컨테이너에서 많이 써요.', family: 'debian', pkg: 'apt', admin: 'sudo', alias: {}, host: 'debian', home: 0o700, once: true, plain: true, says: [TARGET_9],
     versions: [
-      { id: 'debian13', ver: '13', core: 9.7, umask: 0o002, kernel: ['6.12.41+deb13-amd64', '#1 SMP PREEMPT_DYNAMIC Debian 6.12.41-1 (2025-08-12)'], etc: debianFiles('Debian GNU/Linux', 'debian', '', '13', '13 (trixie)', 'trixie') },
-      { id: 'debian12', ver: '12', core: 9.1, umask: 0o022, kernel: ['6.1.0-18-amd64', '#1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01)'], etc: debianFiles('Debian GNU/Linux', 'debian', '', '12', '12 (bookworm)', 'bookworm') },
+      { id: 'debian13', ver: '13', core: 9.7, less: 668, umask: 0o002, kernel: ['6.12.41+deb13-amd64', '#1 SMP PREEMPT_DYNAMIC Debian 6.12.41-1 (2025-08-12)'], etc: debianFiles('Debian GNU/Linux', 'debian', '', '13', '13 (trixie)', 'trixie') },
+      { id: 'debian12', ver: '12', core: 9.1, less: 590, umask: 0o022, kernel: ['6.1.0-18-amd64', '#1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01)'], etc: debianFiles('Debian GNU/Linux', 'debian', '', '12', '12 (bookworm)', 'bookworm') },
     ],
   },
   {
     kind: 'RHEL', tint: '#d8232a', about: '레드햇이 만든 기업용이에요. 운영 서버에서 많이 써요.', family: 'rhel', pkg: 'dnf', admin: 'wheel', alias: { ll: 'ls -l' }, host: 'rhel', home: 0o700, selinux: true,
     versions: [
-      { id: 'rhel10', ver: '10', core: 9.5, umask: 0o022, once: true, kernel: ['6.12.0-264.9.1.el10_3.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'centos fedora', '10.3', 'Coughlan', { platform: 'el10' }), says: [TARGET_9] },
-      { id: 'rhel9', best: '업계의 운영 서버에서 많이 쓰는', ver: '9', core: 8.32, umask: 0o022, kernel: ['5.14.0-741.14.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '9.9', 'Plow', { platform: 'el9' }), says: [] },
-      { id: 'rhel8', ver: '8', core: 8.30, umask: 0o002, kernel: ['4.18.0-553.el8_10.x86_64', '#1 SMP Fri May 10 15:19:13 EDT 2024'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '8.10', 'Ootpa', { platform: 'el8' }), says: [GREP_OLD, SUDO_OLD] },
+      { id: 'rhel10', ver: '10', core: 9.5, less: 661, umask: 0o022, once: true, kernel: ['6.12.0-264.9.1.el10_3.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'centos fedora', '10.3', 'Coughlan', { platform: 'el10' }), says: [TARGET_9] },
+      { id: 'rhel9', best: '업계의 운영 서버에서 많이 쓰는', ver: '9', core: 8.32, less: 590, umask: 0o022, kernel: ['5.14.0-741.14.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '9.9', 'Plow', { platform: 'el9' }), says: [] },
+      { id: 'rhel8', ver: '8', core: 8.30, less: 530, umask: 0o002, kernel: ['4.18.0-553.el8_10.x86_64', '#1 SMP Fri May 10 15:19:13 EDT 2024'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '8.10', 'Ootpa', { platform: 'el8' }), says: [GREP_OLD, SUDO_OLD] },
     ],
   },
   {
     kind: 'Rocky Linux', tint: '#0f9f74', about: 'RHEL과 똑같이 쓰는 무료 리눅스예요.', family: 'rhel', pkg: 'dnf', admin: 'wheel', alias: { ll: 'ls -l' }, host: 'rocky', home: 0o700, selinux: true,
     versions: [
-      { id: 'rocky10', ver: '10', core: 9.5, umask: 0o022, once: true, kernel: ['6.12.0-264.16.1.el10_3.x86_64', '#1 SMP PREEMPT_DYNAMIC Thu Nov 12 20:16:46 UTC 2026'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '10.3', 'Red Quartz', { platform: 'el10' }), says: [TARGET_9] },
-      { id: 'rocky9', ver: '9', core: 8.32, umask: 0o022, kernel: ['5.14.0-741.22.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Thu Nov 12 18:20:47 UTC 2026'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '9.9', 'Blue Onyx', { platform: 'el9' }), says: [] },
-      { id: 'rocky8', ver: '8', core: 8.30, umask: 0o002, kernel: ['4.18.0-553.el8_10.x86_64', '#1 SMP Fri May 24 13:05:10 UTC 2024'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '8.10', 'Green Obsidian', { platform: 'el8' }), says: [GREP_OLD, SUDO_OLD] },
+      { id: 'rocky10', ver: '10', core: 9.5, less: 661, umask: 0o022, once: true, kernel: ['6.12.0-264.16.1.el10_3.x86_64', '#1 SMP PREEMPT_DYNAMIC Thu Nov 12 20:16:46 UTC 2026'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '10.3', 'Red Quartz', { platform: 'el10' }), says: [TARGET_9] },
+      { id: 'rocky9', ver: '9', core: 8.32, less: 590, umask: 0o022, kernel: ['5.14.0-741.22.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Thu Nov 12 18:20:47 UTC 2026'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '9.9', 'Blue Onyx', { platform: 'el9' }), says: [] },
+      { id: 'rocky8', ver: '8', core: 8.30, less: 530, umask: 0o002, kernel: ['4.18.0-553.el8_10.x86_64', '#1 SMP Fri May 24 13:05:10 UTC 2024'], etc: redhatFiles('Rocky Linux', 'rocky', 'rhel centos fedora', '8.10', 'Green Obsidian', { platform: 'el8' }), says: [GREP_OLD, SUDO_OLD] },
     ],
   },
   {
     kind: 'CentOS', tint: '#7a3d8f', about: '오래된 서버에 아직 남아 있어요.', family: 'rhel', pkg: 'yum', admin: 'wheel', alias: { ll: 'ls -l' }, host: 'centos', home: 0o700, umask: 0o002, selinux: true, says: OLD_SAYS,
     versions: [
-      { id: 'centos7', ver: '7', core: 8.22, end: '2024년 6월', kernel: ['3.10.0-1160.el7.x86_64', '#1 SMP Mon Oct 19 16:18:59 UTC 2020'], etc: { ...redhatFiles('CentOS Linux', 'centos', 'rhel fedora', '7', 'Core', { line: 'CentOS Linux release 7.9.2009 (Core)' }) } },
+      { id: 'centos7', ver: '7', core: 8.22, less: 458, end: '2024년 6월', kernel: ['3.10.0-1160.el7.x86_64', '#1 SMP Mon Oct 19 16:18:59 UTC 2020'], etc: { ...redhatFiles('CentOS Linux', 'centos', 'rhel fedora', '7', 'Core', { line: 'CentOS Linux release 7.9.2009 (Core)' }) } },
     ],
   },
   {
     kind: 'Amazon Linux', tint: '#e08500', about: '아마존 클라우드(AWS)의 서버에서 많이 써요.', family: 'rhel', admin: 'wheel', alias: { ll: 'ls -l' }, host: 'amazon', home: 0o700,
     versions: [
-      { id: 'amazon2023', ver: '2023', pkg: 'dnf', core: 8.32, umask: 0o022, selinux: true, kernel: ['6.1.19-30.43.amzn2023.x86_64', '#1 SMP PREEMPT_DYNAMIC Wed Mar 15 14:39:03 UTC 2023'], etc: redhatFiles('Amazon Linux', 'amzn', 'fedora', '2023', '', { platform: 'al2023', line: '' }), says: [] },
-      { id: 'amazon2', ver: '2', pkg: 'yum', core: 8.22, umask: 0o002, end: '2026년 6월', kernel: ['4.14.77-81.59.amzn2.x86_64', '#1 SMP Mon Nov 12 21:32:48 UTC 2018'], etc: redhatFiles('Amazon Linux', 'amzn', 'centos rhel fedora', '2', '', { file: 'system-release', line: 'Amazon Linux release 2 (Karoo)' }), says: OLD_SAYS },
+      { id: 'amazon2023', ver: '2023', pkg: 'dnf', core: 8.32, less: 608, umask: 0o022, selinux: true, kernel: ['6.1.19-30.43.amzn2023.x86_64', '#1 SMP PREEMPT_DYNAMIC Wed Mar 15 14:39:03 UTC 2023'], etc: redhatFiles('Amazon Linux', 'amzn', 'fedora', '2023', '', { platform: 'al2023', line: '' }), says: [] },
+      { id: 'amazon2', ver: '2', pkg: 'yum', core: 8.22, less: 458, umask: 0o002, end: '2026년 6월', kernel: ['4.14.77-81.59.amzn2.x86_64', '#1 SMP Mon Nov 12 21:32:48 UTC 2018'], etc: redhatFiles('Amazon Linux', 'amzn', 'centos rhel fedora', '2', '', { file: 'system-release', line: 'Amazon Linux release 2 (Karoo)' }), says: OLD_SAYS },
     ],
   },
   {
     kind: 'macOS', tint: '#5b6270', about: '애플의 맥이에요. 리눅스와 명령이 거의 같아요.', family: 'mac', mac: true, pkg: 'brew', admin: 'admin', alias: {}, host: 'MacBook-Air', home: 0o750, umask: 0o022,
-    versions: [{ id: 'mac', ver: '26', kernel: ['25.6.0', 'Darwin Kernel Version 25.6.0: Sat Jul 11 15:27:02 PDT 2026; root:xnu-12377.161.13~4/RELEASE_ARM64_T8112'], says: MAC_SAYS }],
+    versions: [{ id: 'mac', ver: '26', less: 668, kernel: ['25.6.0', 'Darwin Kernel Version 25.6.0: Sat Jul 11 15:27:02 PDT 2026; root:xnu-12377.161.13~4/RELEASE_ARM64_T8112'], says: MAC_SAYS }],
   },
 ];
 const DISTROS = Object.fromEntries(OS_KINDS.flatMap(({ versions, ...kind }) => versions.map((v) => [v.id, { ...kind, ...v, name: `${kind.kind} ${v.ver}` }])));

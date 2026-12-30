@@ -1,7 +1,7 @@
 'use strict';
 /* 옵션 사전
  * 명령마다 붙일 수 있는 옵션과 뜻. 명령의 실행, --help, 자유 실습의 명령어 안내판, 긁은 글자의 뜻이 모두 여기를 읽는다.
- * 리눅스는 각 명령의 --help와 man 문서를, 맥은 애플의 man 문서를 보고 적었다. 판에 따라 몇몇은 없을 수 있다.
+ * 리눅스는 각 명령의 --help와 man 문서를, 맥은 애플의 man 문서를 보고 적었다. 버전에 따라 없는 것은 아래의 ONLY_IF에 적는다.
  *
  * 한 줄에 하나씩, 뜻 앞은 두 칸 이상 띄운다:  글자 긴이름 =값의 예  뜻
  *   [=값]  긴 이름에 =로 붙여 적을 때만 값을 받는 옵션
@@ -22,8 +22,7 @@ const OPTIONS = {
     L                     링크를 거쳐 온 경로 그대로 이동 (원래 이렇게 움직임)
     P                     링크를 풀어서 실제 폴더로 이동
     --
-    e                     실제 위치를 확인하지 못하면 실패로 알리기 (-P와 함께)
-    @                     파일의 확장 속성을 폴더처럼 열기`,
+    e                     실제 위치를 확인하지 못하면 실패로 알리기 (-P와 함께)`,
 
   ls: `
     l                     권한, 크기, 시각까지 자세히
@@ -39,6 +38,7 @@ const OPTIONS = {
     p                     폴더 이름 뒤에 / 표시
     1                     한 줄에 하나씩
     m                     쉼표로 이어서
+    C                     세로 방향으로 여러 칸에 나란히 (화면에서는 원래 이렇게 나옴)
     X                     확장자 순서로
     i inode               파일마다 붙은 고유 번호(inode)도 함께
     s size                디스크에서 차지하는 크기도 함께
@@ -52,7 +52,6 @@ const OPTIONS = {
     u                     마지막으로 읽은 시각을 기준으로
     U                     정렬하지 않고 저장된 순서대로
     f                     정렬하지 않고 숨김 항목까지 모두
-    C                     세로 방향으로 여러 칸에 나란히 (화면에서는 원래 이렇게 나옴)
     x                     가로 방향으로 여러 칸에 나란히
     w width =80           한 줄의 폭 정하기
     T tabsize =4          탭의 폭 정하기
@@ -70,7 +69,7 @@ const OPTIONS = {
     color [=auto]         종류에 따라 색칠하기
     group-directories-first  폴더를 파일보다 먼저
     full-time             시각을 초보다 작은 단위까지 자세히
-    time =birth           어떤 시각을 쓸지 정하기 (만든 시각, 읽은 시각 등)
+    time =ctime           어떤 시각을 쓸지 정하기 (속성이 바뀐 시각, 읽은 시각 등)
     time-style =long-iso  시각을 적는 모양 정하기
     sort =size            무엇을 기준으로 늘어놓을지 말로 정하기
     format =commas        늘어놓는 모양을 말로 정하기
@@ -142,7 +141,7 @@ const OPTIONS = {
 
   mv: `
     i interactive         덮어쓰기 전에 물어보기
-    n no-clobber          이미 있으면 덮어쓰지 않기
+    n no-clobber          이미 있으면 덮어쓰지 않기 (건너뛴 것을 실패로 알리는지는 버전마다 다름)
     u update              원본이 더 새것일 때만 덮어쓰기
     f force               묻지 않고 덮어쓰기
     v verbose             한 일을 출력
@@ -268,16 +267,12 @@ const OPTIONS = {
     use-color             색깔 있는 글 켜기
     wordwrap              긴 줄을 단어 사이에서 넘기기
     wheel-lines =3        마우스 휠 한 칸에 움직일 줄 수
-    emouse =vscroll       마우스로 할 수 있는 일을 골라서 켜기
     file-size             여는 동안 파일의 크기를 미리 알아 두기
     redraw-on-quit        끝낼 때 마지막 화면을 다시 그려 두기
     exit-follow-on-close  앞 명령이 끝나면 계속 지켜보기(F)도 끝내기
-    past-eof              글이 끝난 뒤로도 계속 내려가기
-    form-feed             쪽 나눔 글자를 만나면 멈추기
     line-num-width =7     줄 번호 칸의 폭 정하기
     status-col-width =2   왼쪽 표시 칸의 폭 정하기 (-J와 함께)
     status-line           표시한 줄을 한 줄 전체에 색칠하기
-    hilite-target         찾아간 줄을 강조
     match-shift =10       찾은 글자의 왼쪽으로 보여줄 칸 수
     search-options =W     찾을 때의 기본 방식 정하기
     no-search-headers     찾을 때 고정한 제목은 빼기 (--header와 함께)
@@ -285,9 +280,7 @@ const OPTIONS = {
     no-search-header-columns  찾을 때 고정한 제목 칸은 빼기 (--header와 함께)
     no-number-headers     고정한 제목 줄에는 줄 번호를 붙이지 않기 (--header와 함께)
     rscroll =">"          잘린 줄의 끝에 표시할 글자 정하기 (-S와 함께)
-    end-prompt =글        맨 아랫줄을 지운 뒤 출력할 글 정하기
     save-marks            표시해 둔 자리를 다음에 열 때도 기억
-    autosave =m           언제 기록 파일에 저장할지 정하기
     no-histdups           찾은 기록에서 같은 것은 하나만 남기기
     modelines =5          파일 안에 적힌 vim 설정을 앞에서 몇 줄까지 읽을지
     use-backslash         뒤에 적는 옵션에서 \\를 특수 글자로 쓰기
@@ -295,9 +288,7 @@ const OPTIONS = {
     lesskey-src =파일     글로 적은 키보드 설정 파일 고르기
     lesskey-context =글   키보드 설정을 옵션에 바로 적기
     no-keypad             키보드의 숫자판 설정을 건드리지 않기
-    no-paste              붙여 넣은 글은 무시하기
     no-vbell              끝에 닿았을 때 화면을 깜빡이지 않기
-    no-edit-warn          바꿔서 보여주는 파일을 편집할 때 경고하지 않기
     show-preproc-errors   파일을 바꿔서 보여주는 프로그램이 실패하면 알리기
     proc-backspace        뒤로 가기 글자를 굵은 글자와 밑줄로 보여주기
     PROC-BACKSPACE        뒤로 가기 글자를 기호로 보여주기
@@ -382,7 +373,7 @@ const OPTIONS = {
     fprint0 =out.txt      경로를 빈 글자(NUL)로 끊어서 파일에
     fprintf =out.txt "%p\\n"  모양을 정해서 파일에
     fls =out.txt          ls -l처럼 자세히 파일에
-    files0-from =list.txt  찾기 시작할 곳들을 파일에서 읽기
+    files0-from =list.txt  찾기 시작할 곳들을 파일에서 읽기 (빈 글자(NUL)로 끊어 적은 파일. 찾을 곳은 따로 적지 않음)
     true                  언제나 맞는 조건
     false                 언제나 틀린 조건
     warn                  이상한 점이 있으면 경고하기
@@ -443,7 +434,7 @@ const OPTIONS = {
     group-separator =글자  떨어진 묶음 사이에 넣을 글자 정하기 (-A, -B, -C와 함께)
     no-group-separator    떨어진 묶음 사이에 아무것도 넣지 않기
     U binary              Windows에서 만든 파일도 줄바꿈 기호를 그대로 두고 읽기
-    u unix-byte-offsets   아무 효과 없음 (옛 명령과 맞추려고 남겨 둠)
+    u unix-byte-offsets   아무 효과 없음 (옛 명령과 맞추려고 남겨 두었고, 새 버전에서는 사라짐)
     y                     대소문자 무시 (-i의 옛 이름)
     V version             grep의 버전 보기`,
 
@@ -454,7 +445,7 @@ const OPTIONS = {
     m chars               글자 수만
     L max-line-length     가장 긴 줄의 길이만
     --
-    files0-from =list.txt  셀 파일의 이름들을 파일에서 읽기
+    files0-from =list.txt  셀 파일의 이름들을 파일에서 읽기 (빈 글자(NUL)로 끊어 적은 파일)
     total =never          합계 줄을 언제 보여줄지 정하기`,
 
   sort: `
@@ -484,7 +475,7 @@ const OPTIONS = {
     sort =numeric         무엇을 기준으로 늘어놓을지 말로 정하기
     parallel =4           동시에 나누어 처리할 수
     batch-size =16        한 번에 합칠 파일 수
-    files0-from =list.txt  정렬할 파일의 이름들을 파일에서 읽기
+    files0-from =list.txt  정렬할 파일의 이름들을 파일에서 읽기 (빈 글자(NUL)로 끊어 적은 파일)
     random-source =파일   무작위로 섞을 때 쓸 재료 파일
     compress-program =gzip  임시 파일을 압축할 프로그램
     debug                 줄의 어느 부분을 비교했는지 표시`,
@@ -525,7 +516,7 @@ const OPTIONS = {
     no-preserve-root      맨 위 폴더(/)도 다른 폴더처럼 다루기 (원래 이렇게 움직임)`,
 
   sudo: `
-    u user =minsu         관리자 대신 다른 계정으로 실행
+    u user =minsu whoami  관리자 대신 다른 계정으로 실행
     --
     i login               관리자로 새로 로그인한 것처럼 셸 열기
     s shell               관리자 권한으로 셸 열기
@@ -640,7 +631,7 @@ const OPTIONS = {
     D dereference-args    명령에 직접 적은 링크만 따라가기
     H                     명령에 직접 적은 링크만 따라가기 (-D와 같음)
     0 null                줄바꿈 대신 빈 글자(NUL)로 끊어서
-    files0-from =list.txt  크기를 잴 곳들을 파일에서 읽기`,
+    files0-from =list.txt  크기를 잴 곳들을 파일에서 읽기 (빈 글자(NUL)로 끊어 적은 파일)`,
 
   ssh: `
     p =22                 접속할 포트 번호 (적지 않으면 22)
@@ -813,6 +804,7 @@ const MAC_OPTIONS = {
     r                     맨 아랫줄부터 거꾸로
     b blocks =1           줄 대신 512바이트 묶음의 수로`],
   find: [/(?!context|daystart|executable|files0-from|fls|fprint|nowarn|printf|readable|regextype|used|warn|writable|xtype|[DO]$).+/, `
+    group =wheel          그룹
     --
     E                     정규식을 확장 정규식으로 읽기 (찾을 곳 앞에 적음)
     d                     폴더보다 그 안의 것을 먼저 처리 (찾을 곳 앞에 적음)
@@ -871,6 +863,18 @@ const MAC_OPTIONS = {
     n                     백업하지 않기로 표시한 파일은 빼기
     r                     읽지 못한 폴더를 알리기 (원래 이렇게 움직임)`],
   clear: [/(?!)/],
+  df: [/[HPalt]/, `
+    --
+    h                     크기를 읽기 쉬운 단위로 (맥의 df는 표의 모양이 달라서 이 실습에서 실행하지 않음)
+    k                     1KB 단위로
+    m                     1MB 단위로
+    g                     1GB 단위로
+    i                     파일의 수(inode)도 함께 (원래 이렇게 나옴)
+    b                     512바이트 단위로 (원래 이렇게 나옴)
+    c                     합계 줄도 함께
+    I                     파일의 수(inode)는 빼고
+    Y                     디스크를 정리하는 방식(파일 시스템)의 종류도 함께
+    n                     새로 묻지 않고 알고 있던 값을 그대로`],
   history: [/(?!)/, `
     --
     n                     번호 없이
@@ -880,6 +884,27 @@ const MAC_OPTIONS = {
     f                     날짜(월/일/연)와 시각도 함께
     E                     날짜(일.월.연)와 시각도 함께
     D                     명령마다 걸린 시간도 함께`],
+};
+
+/* 우분투와 데비안의 sh는 bash가 아니라 더 작은 셸(dash)이라 아는 옵션이 적다. 모양은 MAC_OPTIONS와 같다. */
+const DASH = [/[Cabcefilmnpsuvx]/, `
+    --
+    o =errexit            설정을 이름으로 골라서 켜기 (errexit은 명령 하나가 실패하면 바로 멈춤)`];
+
+/* 버전에 따라 있거나 없는 옵션: { 명령: [[옵션, 그 환경에 있는가], ...] }. 여기에 없는 옵션은 어디에나 있다고 본다.
+ * GNU coreutils, grep, findutils, less의 변경 기록(NEWS)을 보고 적었다. */
+const ONLY_IF = {
+  ls: [[/^hyperlink$/, (os) => os.core >= 8.28], [/^zero$/, (os) => os.core >= 9]],
+  head: [[/^z$/, (os) => os.core >= 8.25]],
+  tail: [[/^z$/, (os) => os.core >= 8.25]],
+  wc: [[/^total$/, (os) => os.core >= 9.2]],
+  find: [[/^files0-from$/, (os) => os.core >= 9]],
+  grep: [[/^no-ignore-case$/, (os) => os.core >= 8.32], [/^u$/, (os) => os.id !== 'ubuntu26']],
+  less: [
+    [/^rscroll$/, 530], [/^(mouse|wheel-lines|no-histdups|save-marks)$/, 551], [/^(D|incsearch|line-num-width|status-col-width|use-color)$/, 581], [/^(lesskey-src|file-size)$/, 590],
+    [/^(header|no-number-headers|status-line|redraw-on-quit|search-options|exit-follow-on-close)$/, 608], [/^(wordwrap|no-vbell|no-search-headers|modelines|intr|proc-.*|PROC-.*|show-preproc-errors)$/, 632],
+    [/^(match-shift|lesskey-context|no-search-header-(lines|columns))$/, 661],
+  ].map(([re, since]) => [re, (os) => os.less >= since]),
 };
 
 /* 사전의 글 → [{ key 글자, long 긴 이름들, val 값의 예, maybe 값을 =로 붙일 때만 받는가, note 뜻, runs 이 실습에서 실행되는가, form 옵션이 아닌 쓰임 }] */
@@ -900,16 +925,18 @@ const HELP = readOptions('', `
     help                  쓰는 방법 보기 (명령 이름 바로 뒤에 적기)
     version               버전 보기`);
 
+/* 그 환경(os)에서 쓸 수 있는 옵션들. 환경을 적지 않으면 리눅스의 어느 버전에든 있는 것을 모두 돌려준다. */
 const optionLists = {};
-function optionsOf(name, mac) {
-  const id = `${name} ${mac ? 'mac' : ''}`;
+function optionsOf(name, os) {
+  const id = `${name} ${os?.id}`;
   if (optionLists[id] || !OPTIONS[name]) return optionLists[id] || [];
-  const list = readOptions(name, OPTIONS[name]);
-  const own = mac && MAC_OPTIONS[name];
+  const rules = os ? ONLY_IF[name] || [] : [];
+  const list = readOptions(name, OPTIONS[name]).filter((x) => rules.every(([re, has]) => !re.test(x.key || x.long[0]) || has(os)));
+  const own = os?.mac ? MAC_OPTIONS[name] : name === 'sh' && os?.family === 'debian' && DASH;
   if (!own) return (optionLists[id] = list);
   const [same, text] = own;
   const only = new RegExp(`^(?:${same.source})$`);
-  const long = [...GNU_LIKE, 'head', 'tail'].includes(name); // 맥의 기본 명령은 대개 긴 이름을 모른다
+  const long = [...GNU_LIKE, 'head', 'tail'].includes(name); // 맥의 기본 명령과 dash는 대개 긴 이름을 모른다
   const rest = readOptions(name, text);
   return (optionLists[id] = [
     ...list.filter((x) => (x.form ? name !== 'history' : only.test(x.key || x.long[0]) && !rest.some((y) => y.key === x.key && x.key))).map((x) => (long ? x : { ...x, long: x.key ? [] : x.long })),
@@ -919,9 +946,9 @@ function optionsOf(name, mac) {
 
 /* 옵션 한 단어를 나눈다: -la → -l과 -a, -n5 → 값이 5인 -n, --lines=5 → 값이 5인 --lines
  * → [{ word, opt 사전에 없으면 undefined, value 붙여 적은 값 }] */
-function splitOption(name, text, mac) {
-  const list = optionsOf(name, mac);
-  if (name === 'find') return [{ word: text, opt: list.find((x) => x.key === text.slice(1)) || (/^-newer[aBcm][aBcmt]$/.test(text) ? list.find((x) => x.key === 'newerXY') : undefined) }];
+function splitOption(name, text, os) {
+  const list = optionsOf(name, os);
+  if (name === 'find') return [{ word: text, opt: list.find((x) => x.key === text.slice(1).replace(/^newer[aBcm][aBcmt]$/, 'newerXY').replace(/^O\d+$/, 'O')) }];
   if (text.startsWith('--')) {
     const [, long, value] = /^--([^=]*)=?(.*)$/s.exec(text);
     const near = [...list, ...HELP].filter((x) => x.long.some((w) => w.startsWith(long))); // 긴 이름은 구분되는 데까지만 적어도 된다
@@ -939,6 +966,8 @@ function splitOption(name, text, mac) {
 const optionName = ({ key, long, form }) => form || (key ? '-' + key : '--' + long[0]);
 /* 안내판에 보여줄 모양: ls -l, head -n 5, ls --sort=size, find . -name "*.txt" */
 const optionLine = (name, opt) => {
-  const at = name === 'find' && !/^[^ao]$/.test(opt.key) ? 'find .' : name; // find의 한 글자 옵션은 찾을 곳보다 앞에 적는다
-  return `${at} ${optionName(opt)}${opt.val ? (opt.key ? ' ' : '=') + opt.val : ''}`;
+  if (name === 'id' && opt.key === 'n') return 'id -un'; // 혼자서는 쓸 수 없는 옵션
+  const at = name === 'find' && !/^([^ao]|files0-from)$/.test(opt.key) ? 'find .' : name; // find의 한 글자 옵션은 찾을 곳보다 앞에 적는다
+  const gap = opt.key === 'O' && name === 'find' ? '' : opt.key || ['bash', 'sh'].includes(name) ? ' ' : '='; // find -O2는 붙여 적고, bash --rcfile 파일은 띄어 적는다
+  return `${at} ${optionName(opt).replace('newerXY', 'newermm')}${opt.val ? gap + opt.val : ''}`;
 };

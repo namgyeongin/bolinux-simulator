@@ -3,7 +3,7 @@
 import { sound } from './courses.mjs';
 
 /* 옵션 뒤에 이어 적어야 명령이 되는 것 */
-const TARGET = { mkdir: 'new', touch: 'new', cp: 'memo.txt new', mv: 'memo.txt new', rmdir: 'box', echo: 'hi', grep: 'a memo.txt', chmod: '640 memo.txt', chown: 'user memo.txt', sudo: 'ls', ssh: 'ubuntu', bash: 'a.sh', sh: 'a.sh' };
+const TARGET = { mkdir: 'new', touch: 'new', cp: 'memo.txt new', mv: 'memo.txt new', rmdir: 'box', echo: 'hi', grep: 'a memo.txt', chmod: '640 memo.txt', chown: 'user memo.txt', ssh: 'ubuntu', bash: 'a.sh', sh: 'a.sh' };
 for (const name of ['rm', 'cat', 'head', 'tail', 'less', 'wc', 'sort']) TARGET[name] = 'memo.txt';
 
 /* GNU coreutils 9.0, grep 3.12, findutils 4.11을 실행해 받은 출력과 견주어 본 기대값. 계정과 기록에 따라 달라지는 id, uname, history는 모양만 맞췄다. */
@@ -23,21 +23,23 @@ export default function testOptions({ app, check, world, pick }) {
   const { DISTROS, F, OPTIONS, Lesson, Shell, coach, courseOn, lineWords, optionLine, optionsOf, outWords, sourceOf } = app;
   const plainOut = (r) => r.out.filter((o) => o.fd !== 'in').map((o) => o.s).join('').replace(/\x1b\[[\d;]*m/g, '');
 
-  for (const mac of [false, true]) {
-    const course = courseOn('basic', mac ? 'mac' : 'ubuntu24');
+  for (const id of ['ubuntu24', 'ubuntu26', 'debian12', 'rhel9', 'centos7', 'mac']) {
+    const os = DISTROS[id];
+    const { mac } = os;
+    const course = courseOn('basic', id);
     let start = Lesson.start(course, course.free, {});
     for (const line of ['echo "a b" > memo.txt', 'mkdir box', 'cd docs', 'cd ..']) start = Shell.run(start, line).world;
     for (const name of Object.keys(OPTIONS)) {
-      for (const x of optionsOf(name, mac)) {
+      for (const x of optionsOf(name, os)) {
         const said = optionLine(name, x);
-        const at = `${mac ? '맥 ' : ''}${said}`;
+        const at = `${id} ${said}`;
         for (const line of [said, ...(x.form ? [] : x.long.map((long) => optionLine(name, { ...x, key: undefined, long: [long] })))]) {
-          const words = lineWords(line, mac ? DISTROS.mac : undefined);
+          const words = lineWords(line, os);
           check(`${at} · 긁으면 뜻이 나온다`, sound(line, words) && words.length > 1 && (x.form ? true : words.some((p) => p.note.includes(x.note))) || line, true);
         }
-        const r = Shell.run(start, `${name === 'chown' ? 'sudo ' : ''}${said} ${x.form && /^ch/.test(name) ? 'memo.txt' : x.key === 'e' && name === 'grep' ? 'memo.txt' : TARGET[name] || ''}`.trim(), { hist: ['a', 'b'] });
-        const known = !/(invalid|illegal|unrecognized) option|unknown p|usage:/i.test(plainOut(r));
-        check(`${at} · ${x.runs ? '실행된다' : '뜻만 알려 준다'}`, name === 'df' && mac ? true : (x.runs ? known && !r.sim : !!r.sim && r.sim.includes(x.note)) || plainOut(r), true);
+        const r = Shell.run(start, `${name === 'chown' ? 'sudo ' : ''}${said} ${x.form && /^ch/.test(name) ? 'memo.txt' : x.key === 'e' && name === 'grep' ? 'memo.txt' : name === 'ssh' && !mac ? 'x' : TARGET[name] || ''}`.trim(), { hist: ['a', 'b'] });
+        const known = !/(invalid|illegal|unrecognized|no \S+) option|unknown p|usage:/i.test(plainOut(r));
+        check(`${at} · ${x.runs ? '실행된다' : '뜻만 알려 준다'}`, (x.runs ? known && !r.sim : !!r.sim && r.sim.includes(x.note)) || plainOut(r), true);
         const c = coach(r);
         check(`${at} · 해설이 있다`, !!(c?.title && c.text) && !/undefined|NaN/.test(c.title + c.text), true);
       }

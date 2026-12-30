@@ -500,7 +500,7 @@ class Lab {
   }
   /* 명령 한 줄. 누르면 붙일 수 있는 옵션이 펼쳐진다. 실행되지 않는 옵션은 뜻만 보여준다. */
   commandHtml(name) {
-    const all = optionsOf(name, this.os.mac);
+    const all = optionsOf(name, this.os);
     const head = `<code>${name}</code><span>${CMDS[name].ko}</span>`;
     if (!all.length) return `<p>${head}</p>`;
     const list = (runs) => `<ul>${all.filter((x) => x.runs === runs).map((x) => {

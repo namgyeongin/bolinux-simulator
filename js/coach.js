@@ -133,7 +133,7 @@ const WHY = [
   [/missing destination/, '도착할 곳이 빠졌어요', '원본 다음에 어디로 보낼지 한 칸 띄고 적어 주세요.'],
   [/missing .*operand|Usage: grep/, '대상이 빠졌어요', '명령어 뒤에 무엇을 다룰지 한 칸 띄고 적어 주세요.'],
   [/too many arguments/, '이동할 곳은 하나만 적어야 해요', '이름에 띄어쓰기가 있는 폴더라면 `"폴더 이름"`처럼 따옴표로 감싸 주세요.'],
-  [/invalid option|unrecognized option|requires an argument/, '옵션을 읽지 못했어요', '`-` 뒤의 글자가 옵션이에요. `--help`를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.'],
+  [/(invalid|illegal|unrecognized) option|requires an argument/i, '옵션을 읽지 못했어요', '`-` 뒤의 글자가 옵션이에요. `--help`를 붙이면 쓸 수 있는 옵션을 볼 수 있어요.'],
   [/invalid mode/, '권한 표기가 맞지 않아요', '`640`처럼 0부터 7까지의 숫자 세 개나, `u+x` 같은 기호로 적어 주세요.'],
   [/invalid (user|group)/, '그런 사용자나 그룹이 없어요', '`소유자:그룹` 순서로 적었는지, 이름이 맞는지 확인해 보세요.'],
   [/unquoted pattern|must precede/, '별표를 셸이 먼저 바꿔 버렸어요', '`*`를 따옴표 없이 쓰면 셸이 현재 폴더의 파일 이름들로 바꾼 뒤에 `find`에 넘겨요. `"*.log"`처럼 따옴표로 감싸 주세요.'],
@@ -249,10 +249,12 @@ function success(t, pipe) {
 }
 
 /* 실패한 까닭. 경로와 권한 문제는 명령이 실패한 순간에 적어 둔 원인(t.why)을 그대로 설명한다. */
-function failure(t, pipe) {
+function failure(t, pipe, os) {
   if (t.unknown) return notFound(t.name);
   const { walk, act, text = t.err } = t.why || {};
   if (act?.k === 'deny') return denied(act);
+  const gone = /option/i.test(text) && t.argv.slice(1).flatMap((a) => (/^-./.test(a) ? splitOption(t.name, a, os).filter((x) => !x.opt).map((x) => x.word) : [])).find((word) => splitOption(t.name, word)[0].opt); // 다른 버전에는 있는 옵션인가
+  if (gone) return ['이 환경에는 없는 옵션이에요', `\`${gone}\`는 다른 종류나 버전의 리눅스에만 있어요. 이름 뒤에 \`--help\`를 붙이면 지금 환경에서 쓸 수 있는 옵션을 볼 수 있어요.`];
   if (/must precede/.test(text) && !t.words.some((w) => /[*?[]/.test(w.raw))) return ['찾을 곳은 조건보다 먼저 적어요', '`find`는 `find 찾을곳 조건` 순서로 적어요. 조건 뒤에 남은 이름이 있으면 무엇인지 알 수 없어요.'];
   if (act?.mine && /^(\w+)?:/.test(t.argv.find((a, i) => i && a[0] !== '-'))) return ['내가 속한 그룹으로만 바꿀 수 있어요', '내 파일의 그룹은 관리자가 아니어도 바꿀 수 있지만, 내가 속한 그룹이어야 해요. `id`로 확인해 보세요. 다른 그룹으로 바꾸려면 앞에 `sudo`를 붙여야 해요.'];
   if (act) return t.name === 'chown'
@@ -276,11 +278,11 @@ function coach(res) {
   const pipe = res.pipes.at(-1);
   if (!pipe) return null;
   const t = pipe.find((x) => x.code && x.err) || pipe.at(-1);
-  if (t.help && !t.code) return say('info', [`\`${t.name}\`의 도움말이에요`, '쓰는 법만 보여줬고 명령은 실행하지 않았어요. 파일과 현재 위치는 그대로예요.']);
+  if (t.help && !t.code) return say('info', [`\`${t.name}\`의 도움말이에요`, `이 실습에서 한국어로 따로 적은 안내예요. ${BUILTIN.includes(t.name) && t.name !== 'help' ? `실제 셸에서는 \`help ${t.name}\`로 봐요. ` : ''}쓰는 법만 보여줬고 명령은 실행하지 않았어요.`]);
   const own = distroCoach(t, osOf(Shell.host(res.was)));
   if (own) return say(own[0], own.slice(1));
   if (t.code && t.err) {
-    const [title, text] = failure(t, pipe);
+    const [title, text] = failure(t, pipe, osOf(Shell.host(res.was)));
     return say('bad', [title, text.trimEnd() + errWent(t)]);
   }
   if (t.name === 'grep' && t.code === 1) {
@@ -292,6 +294,7 @@ function coach(res) {
   }
   if (res.follow) return say('info', ['새 기록을 지켜보고 있어요', '새 줄이 쌓일 때마다 이어서 보여줘요. 충분히 봤으면 Ctrl+C로 멈추세요. 보는 것만 멈추고 서비스에는 영향을 주지 않아요.']);
   const done = success(t, pipe);
+  if (done && /There is no .* option/.test(t.err)) done[1] += ' 모르는 옵션은 알리기만 하고 파일은 그대로 보여줬어요.';
   const hollow = pipe.find((x) => x.hollow)?.hollow;
   if (hollow && done) done[1] += ` ${josa(nameOf(hollow), '은', '는')} 크기만 정해 둔 연습용 파일이라 읽을 내용은 없어요.`;
   if (/behavior of -n/.test(t.err)) done[1] += ' 함께 나온 경고는 오류가 아니라, `-n`이 버전마다 조금 다르게 움직인다는 안내예요.';
@@ -314,7 +317,8 @@ const VALUE_NOTE = [
 const valueNote = (name, word, v) => VALUE_NOTE.find(([re]) => re.test(`${name} ${word}`))?.[1](v) || '앞 옵션에 넣은 값';
 
 /* 명령 이름 뒤의 단어마다 옵션인지(opts), 옵션에 넣은 값인지(of), 대상인지 가린다. → 받은 단어에 표시를 붙인 목록 */
-function sortWords(name, words, mac) {
+function sortWords(name, words, os) {
+  const { mac } = os;
   const once = name === 'sudo' || name === 'echo' || (mac && ![...GNU_LIKE, 'find'].includes(name)); // 대상이 한 번 나오면 그 뒤를 모두 대상으로 읽는가
   let of = null; // 값을 기다리는 옵션
   let over = false;
@@ -328,7 +332,7 @@ function sortWords(name, words, mac) {
     if (over || !/^-./.test(text) || (name === 'chmod' && /^-[rwxX]+$/.test(text))) { over ||= once; return w; }
     if (text === '--') { over = true; return { ...w, note: '여기부터는 옵션이 아니라는 표시' }; }
     if (/^-\d+$/.test(text) && ['head', 'tail', 'grep'].includes(name)) return { ...w, note: name === 'grep' ? '찾은 줄의 위아래로 함께 볼 줄 수' : '출력할 줄 수' };
-    const opts = splitOption(name, text, mac);
+    const opts = splitOption(name, text, os);
     const last = opts.at(-1);
     if (last.opt?.val && !last.opt.maybe && last.value === undefined) of = last.word;
     return { ...w, opts };
@@ -353,7 +357,7 @@ function anatomy(line, os = DISTROS.ubuntu24) {
       });
       if (words[0]?.text === 'sudo') {
         add(words.shift().raw, 'cmd', CMDS.sudo.ko);
-        const marked = sortWords('sudo', words, mac);
+        const marked = sortWords('sudo', words, os);
         const own = marked.findIndex((w) => !w.of && !w.opts);
         tell('sudo', marked.slice(0, own < 0 ? marked.length : own));
         words.splice(0, own < 0 ? words.length : own);
@@ -363,7 +367,7 @@ function anatomy(line, os = DISTROS.ubuntu24) {
         const name = (aliasOf(first.text, os) || first.text).split(' ')[0];
         const spec = CMDS[name] || {};
         add(first.raw, 'cmd', spec.ko || (first.text.includes('/') ? '이 파일을 실행' : '모르는 명령'));
-        const marked = CMDS[name] ? sortWords(name, rest, mac) : rest;
+        const marked = CMDS[name] ? sortWords(name, rest, os) : rest;
         const args = marked.filter((w) => !w.of && !w.opts && !w.note);
         const label = given(name, marked) ? (n) => spec.label(n + 1) : spec.label;
         tell(name, marked, (w) => {
