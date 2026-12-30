@@ -330,6 +330,7 @@ class Lab {
       fill: () => this.term.fill(b.textContent + (b.closest('.cmds') ? ' ' : '')), // 옵션 뒤에는 대상을 이어서 적는다
       says: () => { store.says = !store.says; save(); this.motion.spread(store.says); this.term.focus(); },
       check: () => this.check(true),
+      read: () => { const open = $('.g-scroll', this.guide).classList.toggle('open'); b.setAttribute('aria-expanded', open); $('span', b).textContent = $('span', b).textContent.replace(/\S+$/, open ? '접기' : '펼치기'); },
       hint: () => { this.hints++; this.drawHints(); },
       answer: () => { b.nextElementSibling.hidden = false; b.remove(); },
     })[b.dataset.do]();
@@ -358,19 +359,23 @@ class Lab {
     const say = (title, text, extra = '') => (text ? `<h2>${title}</h2><p>${rich(text)}</p>${extra}` : '');
     const parts = (at) => (step.parts && (step.partsIn || 'read') === at ? `<div class="parts">${step.parts.map(([a, b]) => `<span><code>${esc(a)}</code><em>${rich(b)}</em></span>`).join('')}</div>` : '');
     const todo = (line) => `<section class="todo"><div class="goals"></div>${line ? `<div class="g-cmd">${tokensHtml(line)}</div>` : ''}</section>`;
+    const read = (html) => (html ? `<div class="read">${html}</div>` : ''); // 휴대폰에서는 접어 두어 터미널이 바로 보이게 한다
     const body = step.free ? this.freeHtml()
-      : step.demo ? `${step.body.map((p) => `<p>${rich(p)}</p>`).join('')}${todo(step.demo)}<div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>`
-      : step.cmd ? `${say('왜 필요한가요?', step.why, parts('why'))}${say('무엇을 입력하나요?', step.what, todo(step.cmd) + parts('what'))}${say('결과를 어떻게 읽나요?', step.read, parts('read'))}${say('어디에 쓰나요?', step.use)}`
-      : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}${todo()}<ol class="hints"></ol><div class="acts">${step.solo ? '<button class="main" data-do="check">정답 확인</button>' : ''}<button data-do="hint">${icon('bulb', 15)}<span></span></button></div>`;
+      : step.demo ? `<p>${rich(step.body[0])}</p>${read(step.body.slice(1).map((p) => `<p>${rich(p)}</p>`).join(''))}${todo(step.demo)}`
+      : step.cmd ? `${read(say('왜 필요한가요?', step.why, parts('why')))}${say('무엇을 입력하나요?', step.what, todo(step.cmd) + parts('what'))}${read(say('결과를 어떻게 읽나요?', step.read, parts('read')) + say('어디에 쓰나요?', step.use))}`
+      : `<p>${rich(step.story)}</p>${step.tree ? `<pre class="tree">${esc(step.tree)}</pre>` : ''}${todo()}<ol class="hints"></ol>`;
+    const acts = step.free || step.cmd ? '' : step.demo ? `<div class="acts"><button class="main" data-do="demo">${icon('play', 14)}시연 보기</button></div>` : `<div class="acts">${step.solo ? '<button class="main" data-do="check">정답 확인</button>' : ''}<button data-do="hint">${icon('bulb', 15)}<span></span></button></div>`;
     const go = (to, cls, label) => `<a class="${cls}" href="${to.href}" title="${esc(to.title)}"><small>${label}</small><span>${esc(to.title)}</span></a>`;
     const prev = this.near(-1);
     const next = this.near(1);
-    this.guide.innerHTML = `<div class="g-scroll ${step.demo ? 'c' : step.cmd ? 'g' : step.free ? '' : 'm'}">
+    this.guide.className = `guide ${step.demo ? 'c' : step.cmd ? 'g' : step.free ? '' : 'm'}`;
+    this.guide.innerHTML = `<div class="g-scroll">
         <p class="g-kind">${u < 0 ? '' : `<b>${noOf(unit, s)}</b>`}${kindOf(step)}<button class="fold" data-view="guide" title="해설 접기">접기${icon('back', 13)}</button></p>
         <h1>${rich(step.title)}</h1>
+        ${body.includes('class="read"') ? `<button class="unread" data-do="read" aria-expanded="false"><span>${step.free ? '명령어와 사용법' : '설명'} 펼치기</span>${icon('down', 14)}</button>` : ''}
         ${course.env === 'moba' ? '<div class="known"><h2>지금 나는?</h2><div></div></div>' : ''}
         ${body}<div class="won" hidden></div>
-      </div>
+      </div>${acts}
       ${u < 0 ? '' : `<nav class="g-nav" aria-label="앞뒤 단계">${prev ? go(prev, 'prev', `${icon('back', 13)}이전 ${prev.no}`) : ''}${go(next || { href: '#/', title: '다른 실습 고르기' }, 'next', `${next ? `다음 ${next.no}` : '홈으로'}${icon('forward', 13)}`)}</nav>`}`;
     this.hints = 0;
     this.drawKnown();
@@ -443,11 +448,11 @@ class Lab {
     const on = this.course.env === 'mac';
     const side = (is, name, text) => `<p class="${is ? 'on' : ''}"><i>${name}</i><span>${rich(text)}</span></p>`;
     return `<nav class="envs" aria-label="실습 환경">${[['', '리눅스', 'Ubuntu · bash'], ['/mac', '맥', 'macOS · zsh']].map(([to, name, sub], i) => `<a href="#/${this.id}/free${to}" ${on === !!i ? 'aria-current="page"' : ''}><b>${name}</b><span>${sub}</span></a>`).join('')}</nav>
-      <p><b>실무에서는 내 환경부터 확인하세요.</b> 같은 명령도 운영체제와 셸(명령을 읽고 실행해 주는 프로그램)에 따라 옵션과 결과가 조금씩 달라요. 처음 쓰는 터미널이라면 <code>uname</code>을 입력해 보세요. <code>Linux</code>면 리눅스, <code>Darwin</code>이면 맥이에요.</p>
+      <div class="read"><p><b>실무에서는 내 환경부터 확인하세요.</b> 같은 명령도 운영체제와 셸(명령을 읽고 실행해 주는 프로그램)에 따라 옵션과 결과가 조금씩 달라요. 처음 쓰는 터미널이라면 <code>uname</code>을 입력해 보세요. <code>Linux</code>면 리눅스, <code>Darwin</code>이면 맥이에요.</p>
       <details class="vary" ${on ? 'open' : ''}><summary>리눅스와 맥은 무엇이 다른가요?${icon('down', 14)}</summary>
         <p>명령을 누르면 터미널에 적어 드려요. Enter를 누르고, 환경을 바꿔서 한 번 더 해 보세요.</p>
         <ul>${vary.map(([line, linux, apple]) => `<li><button data-do="fill"><code>${esc(line)}</code></button>${side(!on, '리눅스', linux)}${side(on, '맥', apple)}</li>`).join('')}</ul>
-        <p><b>옵션은 이름 앞에, 이름은 대소문자까지 그대로</b> 적으면 어디서나 통해요. 회사 서버는 대부분 리눅스라서, 맥을 쓰더라도 접속한 뒤에는 리눅스 문법을 써요.</p></details>`;
+        <p><b>옵션은 이름 앞에, 이름은 대소문자까지 그대로</b> 적으면 어디서나 통해요. 회사 서버는 대부분 리눅스라서, 맥을 쓰더라도 접속한 뒤에는 리눅스 문법을 써요.</p></details></div>`;
   }
   /* 명령 한 줄. 누르면 붙일 수 있는 옵션이 펼쳐진다. 실행되지 않는 옵션은 뜻만 보여준다. */
   commandHtml(name) {
@@ -463,7 +468,7 @@ class Lab {
   }
   freeHtml() {
     const groups = { '둘러보기': ['pwd', 'ls', 'cd', 'find'], '만들고 옮기기': ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'], '읽고 고르기': ['cat', 'head', 'tail', 'less', 'grep', 'wc', 'sort', 'echo'], '권한과 계정': ['chmod', 'chown', 'sudo', 'whoami', 'id', 'groups'], '환경과 서버': ['uname', 'hostname', ...({ moba: ['ssh', 'exit', 'df', 'du'], mac: ['ssh', 'exit'] }[this.course.env] || []), 'bash'], '화면': ['clear', 'history', 'help'] };
-    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p>`;
+    return `${this.envsHtml()}<p>정답도 목표도 없는 연습장이에요. 무엇을 지우거나 망가뜨려도 <b>처음 상태로</b>를 누르면 원래대로 돌아와요.</p><div class="read"><p>글자의 뜻이 궁금하면 터미널에서 <b>마우스로 긁어 보고</b>, 쓸 명령이 궁금하면 그림 속 폴더나 파일을 <b>눌러 보세요.</b></p><p>아래 명령을 누르면 붙일 수 있는 <b>옵션</b>이 나와요. 옵션을 누르면 터미널에 적어 드려요.</p>${Object.entries(groups).map(([t, l]) => `<h2>${t}</h2><div class="cmds">${l.map((n) => this.commandHtml(n)).join('')}</div>`).join('')}<p class="fine">터미널에서도 명령 뒤에 <code>--help</code>를 붙이면 옵션을 볼 수 있어요.</p></div>`;
   }
 
   destroy() { this.motion.stop(); this.terms.forEach((t) => t.destroy()); }

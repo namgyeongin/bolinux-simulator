@@ -130,6 +130,9 @@ code u { text-decoration: none; white-space: nowrap; }
 
 .guide { display: flex; flex-direction: column; min-height: 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .g-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 22px; }
+.g-scroll + * { position: relative; box-shadow: 0 -9px 14px -11px #1d1b2652; } /* 아래에 글이 더 있다는 표시 */
+.read > p:first-child { margin-top: 10px; }
+.unread { display: none; }
 .g-scroll .g-kind { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--k); }
 .g-scroll .g-kind b { padding: 0 7px; border-radius: 6px; background: var(--k); color: #fff; line-height: 1.65; font-variant-numeric: tabular-nums; }
 .fold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; margin: 0 -6px 0 auto; border-radius: 7px; font-size: 12.5px; color: var(--ink3); }
@@ -140,7 +143,6 @@ code u { text-decoration: none; white-space: nowrap; }
 .g-scroll p { color: var(--ink2); }
 .g-scroll p b { color: var(--ink); font-weight: 650; }
 .g-scroll p i { color: var(--ink); }
-.g-scroll .main { width: 100%; margin-top: 16px; color: #fff; }
 .fine { font-size: 13px; color: var(--ink3) !important; margin-top: 14px; }
 
 /* 명령 해부: 조각마다 뜻 */
@@ -161,12 +163,12 @@ code u { text-decoration: none; white-space: nowrap; }
 .tree { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #faf9fc; border: 1px solid #ebe9f1; font: 13px/1.55 var(--mono); overflow-x: auto; color: var(--ink2); }
 
 /* 할 일 카드: 번호는 할 일, 초록 체크는 끝낸 일, 점은 지켜야 할 조건, 빨간 표시는 고칠 것 */
-.todo { margin-top: 16px; border: 1.5px solid color-mix(in srgb, var(--k) 28%, #fff); border-radius: 15px; background: color-mix(in srgb, var(--k) 3%, #fff); padding: 11px 13px 12px; scroll-margin: 12px 0 72px; transition: border-color .3s, background .3s; }
+.todo { margin-top: 16px; border: 1.5px solid color-mix(in srgb, var(--k) 28%, #fff); border-radius: 15px; background: color-mix(in srgb, var(--k) 3%, #fff); padding: 11px 13px 12px; scroll-margin: 12px 0; transition: border-color .3s, background .3s; }
 .passed .todo { --k: var(--green); }
 .todo header { display: flex; align-items: baseline; justify-content: space-between; } .todo header em { font-size: 12.5px; font-weight: 600; color: var(--ink3); }
 .todo h2 { margin: 0; font-size: 15px; color: var(--k); } .todo ol + h2 { margin-top: 12px; padding-top: 11px; border-top: 1px dashed color-mix(in srgb, var(--k) 26%, #fff); font-size: 13.5px; color: var(--ink2); }
 .g-scroll .todo p { font-size: 13.2px; line-height: 1.55; }
-.todo li { display: flex; gap: 10px; margin-top: 10px; line-height: 1.5; color: var(--ink); scroll-margin: 12px 0 76px; }
+.todo li { display: flex; gap: 10px; margin-top: 10px; line-height: 1.5; color: var(--ink); scroll-margin: 12px 0; }
 .todo li > i { flex: none; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; border: 1.5px solid var(--k); background: #fff; color: var(--k); font: 700 12.5px/1 var(--sans); }
 .todo li > i:empty { width: 7px; height: 7px; margin: 8px; border: 0; background: #b9b4c9; }
 .todo small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink3); } .todo small em { margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: #eceaf2; color: var(--ink2); font-size: 11.5px; font-weight: 600; }
@@ -181,14 +183,15 @@ code u { text-decoration: none; white-space: nowrap; }
 .sol b { font-size: 13px; }
 .sol code { display: block; padding: 5px 10px; background: #300a24; color: #fff; border-radius: 7px; }
 .hints .sol { background: #f4f2f8; color: var(--ink); }
-.hints li { scroll-margin: 12px 0 72px; } /* 아래에 붙어 있는 버튼 높이만큼 */
-/* 글이 길어도 버튼은 늘 보이도록 아래쪽에 붙어 있는다 */
-.acts { position: sticky; bottom: -22px; display: flex; gap: 8px; margin: 6px -20px 0; padding: 12px 20px; background: linear-gradient(#fff0, #fff 12px); }
-.g-scroll .acts .main { flex: 1 0 auto; width: auto; margin: 0; }
+.hints li { scroll-margin: 12px 0; }
+/* 글이 길어도 버튼은 늘 보이고 글을 가리지 않도록, 스크롤되는 글 바깥에 따로 둔다 */
+.acts { flex: none; display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #eeecf3; }
+.acts + .g-nav { padding-top: 0; border-top: 0; }
+.acts .main { flex: 1 0 auto; }
 .acts [data-do=hint] { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--ink2); white-space: nowrap; }
 .acts [data-do=hint]:hover { border-color: #bdb8cd; color: var(--ink); }
 
-.passed .m :is(.acts, .hints) { display: none; } .passed .acts { position: static; } .passed .acts .main { background: #fff; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line); }
+.passed .m :is(.acts, .hints) { display: none; } .passed .acts .main { background: #fff; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line); }
 .won { margin-top: 20px; padding: 15px 16px 16px; border-radius: 14px; background: #edf8f3; animation: rise .4s cubic-bezier(.22, .8, .24, 1); }
 .won h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font-size: 16px; color: var(--green); }
 .won p { color: #24493c; }
@@ -372,14 +375,17 @@ footer button { color: var(--ink2); text-decoration: underline; text-underline-o
   .course.wide, .cards, .play { grid-template-columns: 1fr; } .ways { grid-template-columns: 1fr 1fr; } .ways > li + li::before { display: none; }
 }
 @media (max-width: 760px) {
-  .lab, .lab:is(.vscode, .moba, [data-gui=off], [data-fit=no]), .lab[data-motion=off], .lab[data-motion=off]:is(.vscode, .moba, [data-gui=off], [data-fit=no]) {
-    grid-template: 'bar' auto 'guide' auto 'os' auto 'motion' auto 'win' auto / minmax(0, 1fr); padding: 0 8px 12px;
-  }
+  /* 할 일 → 터미널과 해설 → 모션그래픽 → 탐색기 → 이전·다음. 단계를 마치면 이전·다음이 해설 바로 아래로 올라온다 */
+  .lab { display: flex; flex-direction: column; padding: 0 8px 12px; } .lab .guide { display: contents; }
+  .bar { order: -1; } .desk { order: 1; } .motion, .win { order: 3; } .g-nav { order: 4; } .passed .g-nav { order: 2; }
+  .g-scroll, .g-nav { background: #fff; border: 0; border-radius: 16px; box-shadow: var(--shadow); } .g-scroll { flex: none; padding: 14px 16px 16px; } .g-nav { padding: 10px !important; }
+  .acts { padding: 0; border: 0; } .acts > * { box-shadow: var(--shadow); } .acts [data-do=hint] { background: #fff; }
+  .unread { display: flex; align-items: center; gap: 5px; margin: -6px 0 10px; padding: 5px 11px; border-radius: 9px; background: #f1f0f6; font-size: 13.5px; font-weight: 600; color: var(--ink2); } .open .unread .i { rotate: 180deg; }
+  .g-scroll:not(.open) .read { display: none; } .guide h1 { margin-bottom: 12px; font-size: 19px; }
   .desk .os { height: 440px; }
   .bar { justify-content: flex-start; gap: 6px 10px; margin: 0 -8px; padding: 8px 10px; }
   .steps { order: 5; width: 100%; } .steps a { flex: 1; } .steps a::before, .steps .now::before { width: 100%; }
   .bar button { font-size: 12.5px; padding: 0 8px; }
-  .lab .guide { position: static; height: auto; max-height: none; }
   .unfold { flex-direction: row; justify-content: center; padding: 8px; } .unfold span { writing-mode: horizontal-tb; }
   .c-text { padding: 22px 22px 20px; } .c-text h2 { font-size: 21px; } .cta a { flex: 1 0 auto; justify-content: center; } .ways { grid-template-columns: 1fr; gap: 12px; } .ways .todo { height: 92px; }
   .road { grid-auto-flow: row; gap: 6px; } .road li + li::before { left: 31px; right: auto; top: -14px; height: 20px; border: 0; border-left: 3px dotted #bdb7cc; }
