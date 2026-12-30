@@ -69,10 +69,11 @@ b.flying { width: auto !important; padding: 0; border-radius: 5px; background: #
 .nd.ghost { border: 2px dashed #e4677d; background: #fff6f7; color: var(--red); box-shadow: none; padding-left: 15px; } .nd.ghost em { color: var(--red); font-size: 15px; font-weight: 700; }
 .goal { position: absolute; padding: 2px 9px; border-radius: 8px 8px 8px 2px; box-shadow: 0 5px 10px -5px #11805a99; white-space: nowrap; background: var(--green); color: #fff; font-size: 12px; font-weight: 650; line-height: 1.6; }
 
-.pen { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; gap: 3px; z-index: 4; }
+.pen { position: absolute; left: 0; top: 0; width: 38px; z-index: 4; } .pen span { display: block; }
 .pen span { transform-origin: 50% 100%; } .pen .art { animation: breathe 2.8s ease-in-out infinite; transform-origin: 50% 100%; } .pen.left .art { scale: -1 1; }
 @keyframes breathe { 50% { transform: scale(1.025, .965); } }
-.pen em { margin-top: 9px; padding: 2px 8px; border-radius: 8px 8px 8px 2px; background: var(--orange); color: #fff; font-size: 11.5px; font-weight: 650; line-height: 1.55; white-space: nowrap; }
+.pen em { position: absolute; left: 0; bottom: calc(100% + 2px); } .pen[data-side=left] em { left: auto; right: 0; border-radius: 8px 8px 2px 8px; } .pen[data-side=top] em { left: 41px; bottom: 12px; } /* 이름표는 폴더의 바깥쪽으로 펼친다 */
+.pen em { padding: 2px 8px; border-radius: 8px 8px 8px 2px; background: var(--orange); color: #fff; font-size: 11.5px; font-weight: 650; line-height: 1.55; white-space: nowrap; }
 
 /* ── 데이터 흐름 ── */
 

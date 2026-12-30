@@ -272,38 +272,46 @@ class FolderMap {
     if (tty) box.append(this.tty = el(`<div class="tty"><em>화면 출력</em><span>${tty.slice(0, 12).map((x) => `<b style="opacity:0">${esc(x.text)}</b>`).join('')}${tty.length > 12 ? `<i>외 ${tty.length - 12}개</i>` : ''}</span></div>`));
     let gap;
     let bound;
-    const seat = (n) => (n.key === a.cwd || n.key === b.cwd ? 92 : 0); // 펭귄과 이름표가 설 자리
-    const pack = (n) => { // 깊이별 [왼쪽 끝, 오른쪽 끝, 이름표의 오른쪽 끝, 위층에서 내려온 묶음의 왼쪽 끝]을 돌려준다. 기준은 n의 가운데
-      n.w = n.el.offsetWidth;
-      n.h = n.el.offsetHeight;
+    let floors; // 깊이마다 왼쪽부터 놓이는 것들. 여러 줄인 파일 묶음은 아래층 자리까지 차지한다
+    const measure = (n, d) => {
+      Object.assign(n, { d, w: n.el.offsetWidth, h: n.el.offsetHeight });
+      n.tall = Math.floor((n.h + 10) / (NODE_H + gap));
+      for (let i = d; i <= d + n.tall; i++) (floors[i] ||= []).push(n);
+      n.kids.forEach((k) => measure(k, d + 1));
+    };
+    // 펭귄은 같은 층에서 비어 있는 쪽에 선다. 양옆에 모두 무언가 있으면 어느 폴더에 있는지 헷갈리지 않게 폴더 위에 올라선다.
+    const side = (n) => (floors[n.d].at(-1) === n ? 'right' : floors[n.d][0] === n ? 'left' : 'top');
+    const stands = (n) => n.key === a.cwd || n.key === b.cwd;
+    const reach = (n) => { // 가운데에서 왼쪽 끝과 오른쪽 끝까지. 펭귄과 이름표가 설 자리도 남겨 둔다
+      const at = stands(n) && side(n);
+      return [-n.w / 2 - (at === 'left' ? 78 : 0), at === 'top' ? Math.max(n.w / 2, 100) : n.w / 2 + (at === 'right' ? 78 : 0)];
+    };
+    const pack = (n) => { // 깊이별 [왼쪽 끝, 오른쪽 끝]을 돌려준다. 기준은 n의 가운데
       const all = [];
       for (const k of n.kids) {
         const rows = pack(k);
-        k.dx = Math.max(0, ...rows.flatMap(([l, , , tray], d) => (all[d] ? [all[d][1] + 16 - l, all[d][2] - tray] : 0)));
-        rows.forEach(([l, r, tag, tray], d) => {
-          const was = all[d] || [Infinity, 0, -Infinity, Infinity];
-          all[d] = [Math.min(was[0], l + k.dx), r + k.dx, Math.max(was[2], tag + k.dx), Math.min(was[3], tray + k.dx)];
-        });
+        k.dx = Math.max(0, ...rows.map(([l], d) => (all[d] ? all[d][1] + 16 - l : 0)));
+        rows.forEach(([l, r], d) => { all[d] = [Math.min(all[d]?.[0] ?? Infinity, l + k.dx), r + k.dx]; });
       }
       const mid = n.kids.length ? (n.kids[0].dx + n.kids.at(-1).dx) / 2 : 0;
       n.kids.forEach((k) => { k.dx -= mid; });
-      const own = [-n.w / 2, n.w / 2, n.w / 2 + seat(n), Infinity];
-      const tall = Math.floor((n.h + 10) / (NODE_H + gap)); // 여러 줄인 파일 묶음은 아래층 자리까지 차지한다
-      return [own, ...Array(tall).fill([...own.slice(0, 3), own[0]]), ...all.map((row) => row.map((x) => x - mid))];
+      return [...Array(n.tall + 1).fill(reach(n)), ...all.map((row) => row.map((x) => x - mid))];
     };
-    const place = (n, x, y, depth) => {
-      n.kids.forEach((k) => place(k, x + k.dx, y + NODE_H + gap, depth + 1));
+    const place = (n, x, y) => {
+      n.kids.forEach((k) => place(k, x + k.dx, y + NODE_H + gap));
       Object.assign(n, { x, y });
-      bound = { l: Math.min(bound.l, n.x - n.w / 2 - (n.key === target ? 9 : 0)), r: Math.max(bound.r, n.x + n.w / 2 + seat(n)), b: Math.max(bound.b, y + n.h), d: Math.max(bound.d, depth) };
+      const [l, r] = reach(n);
+      bound = { l: Math.min(bound.l, x + l), r: Math.max(bound.r, x + r), b: Math.max(bound.b, y + n.h), d: Math.max(bound.d, n.d) };
     };
-    const layout = () => { bound = { l: 0, r: 0, b: 0, d: 0 }; pack(root); place(root, 0, 0, 0); };
+    const layout = () => { bound = { l: 0, r: 0, b: 0, d: 0 }; floors = []; measure(root, 0); pack(root); place(root, 0, 0); };
     const W = box.clientWidth - 32;
-    const head = [a.cwd, b.cwd].includes('/') ? 42 : 16; // 맨 위 폴더에 펭귄이 서면 머리 위 자리가 필요하다
+    const head = [a.cwd, b.cwd].includes('/') ? 32 : 16; // 맨 위 폴더 옆에 펭귄이 서면 이름표 자리가 필요하다
     const H = box.clientHeight - (tty ? this.tty.offsetHeight + 28 : 16) - head;
     const fit = (tray) => { // 파일 묶음의 폭을 정하고 배치한 뒤, 무대에 맞는 배율을 구한다
       this.map.style.setProperty('--tray', tray + 'px');
       gap = 36;
       layout();
+      if (floors.flat().some((n) => stands(n) && side(n) === 'top')) { gap = 54; layout(); } // 폴더 위에 서면 위층에 머리가 닿지 않게 띄운다
       if (bound.b < H) { gap += Math.min(34, ((H - bound.b) / (bound.d || 1)) * 0.6); layout(); }
       return Math.min(1.12, W / (bound.r - bound.l), H / bound.b);
     };
@@ -312,6 +320,7 @@ class FolderMap {
 
     // 4. 자리에 놓고 부모와 자식을 선으로 잇는다
     const put = (n, up) => {
+      n.side = side(n);
       Object.assign(n.el.style, { left: n.x - n.w / 2 + 'px', top: n.y + 'px' });
       this.pos.set(n.key, n);
       if (up) {
@@ -329,9 +338,10 @@ class FolderMap {
 
     // 5. 아직 없는 항목은 숨기고, 현재 위치에 펭귄을 세운다
     for (const [p, node] of this.items) if (node.dataset.p === p || folders.has(p)) if (!a.fs.at(p) && b.fs.at(p)) this.see(p, 0);
-    if (target && this.items.has(target)) this.map.append(this.at(target, el('<span class="goal">목표</span>'), -9, -17, true));
+    if (target && this.items.has(target)) this.map.append(this.at(target, el('<span class="goal">목표</span>'), 0, -17, true));
     this.map.append(this.pen = el(`<div class="pen"><span>${art('penguin', 38, 41)}</span><em>현재 위치</em></div>`));
     this.pen.style.transform = `translate(${this.seat(a.cwd).x}px, ${this.seat(a.cwd).y}px)`;
+    this.pen.dataset.side = this.seat(a.cwd).side;
     this.item(a.cwd).classList.add('here');
   }
 
@@ -341,7 +351,11 @@ class FolderMap {
     Object.assign(node.style, { left: n.x + (left ? -n.w / 2 : n.w / 2) + dx + 'px', top: n.y + dy + 'px' });
     return node;
   }
-  seat(p) { const n = this.pos.get(p); return { x: n.x + n.w / 2 - 25, y: n.y - 38 }; }
+  /* 펭귄이 설 자리. 폴더의 테두리를 가리지 않게 8px 띄운다. */
+  seat(p) {
+    const { x, y, w, side } = this.pos.get(p);
+    return { side, x: x + { right: w / 2 + 8, left: -w / 2 - 46, top: -8 }[side], y: y - (side === 'top' ? 36 : 2) };
+  }
   see(p, on) { for (const x of [this.item(p), this.edges.get(p)]) if (x) x.style.opacity = on; }
   add(p, cls) { this.item(p)?.classList.add(cls); }
 
@@ -372,6 +386,7 @@ class FolderMap {
       const B = this.seat(p);
       this.item(this.here).classList.remove('here');
       this.pen.classList.toggle('left', B.x < A.x);
+      this.pen.dataset.side = B.side;
       await this.m.to(this.pen, arc(A, B, 30 + Math.hypot(B.x - A.x, B.y - A.y) * 0.16), 500, { ease: 'linear' });
       this.here = p;
       this.add(p, 'here');
