@@ -6,8 +6,9 @@
  * 저장소를 못 쓰면 이번 방문 동안만 기억한다. */
 const recall = (box) => { try { return JSON.parse(window[box].getItem('linux-cli-lab')) || {}; } catch { return {}; } };
 const keep = (box, data) => { try { window[box].setItem('linux-cli-lab', JSON.stringify(data)); } catch { /* 저장소를 쓸 수 없음 */ } };
-const store = { done: {}, os: '', motion: true, gui: true, guide: true, says: false, size: {}, last: '', ...recall('localStorage') };
+const store = { done: {}, os: {}, motion: true, gui: true, guide: true, says: false, size: {}, last: '', ...recall('localStorage') };
 store.size.linux ||= store.size.ubuntu; // 예전에 저장한 이름
+if (typeof store.os !== 'object') store.os = {}; // 예전에는 모든 실습이 환경 하나를 함께 썼다
 const save = () => keep('localStorage', store);
 
 /* 서비스 이름: '보다 + 리눅스'. 이름을 바꿀 때는 index.html의 <title>도 함께 고친다. */
@@ -66,20 +67,23 @@ function makeFrame({ env, os, root: top, tabs }, { root, world, onTab }) {
 const makeWin = ({ env }) => (env === 'linux' ? new WinExplorer() : env === 'mac' ? new Finder() : null);
 
 /* ── 실습 환경 고르기 ──────────────────────────────────────
- * 홈과 실습 화면에서 똑같은 목록을 연다. 고른 환경(store.os)은 모든 실습에 이어지고, 비어 있으면 실습마다 어울리는 환경으로 연다. */
-const osButton = ({ tint = 'var(--plum)', name }) => `<button class="os-now" popovertarget="oses" title="실습 환경 고르기" style="--c:${tint}"><i></i><b>${name}</b>${icon('down', 14)}</button>`;
-const bestOs = () => [...new Set(Object.values(COURSES).map((c) => c.os))].map((os) => `${Object.values(COURSES).filter((c) => c.os === os).map((c) => c.name.replace(' 실습', '')).join('·')} 실습: ${DISTROS[os].best} ${DISTROS[os].name.replace(' ', '&nbsp;')}`).join('<br>');
-function osMenu(root, note) {
+ * 홈과 실습 화면에서 똑같은 목록을 연다. 고른 환경은 과정마다 따로 기억하고(store.os[과정의 id]), 비어 있으면 그 과정에 어울리는 환경으로 연다. */
+const courseNow = (id) => courseOn(id, store.os[id]);
+const osButton = (id, { tint, name } = courseNow(id).os) => `<button class="os-now" popovertarget="oses-${id}" title="실습 환경 고르기" style="--c:${tint}"><i></i><b>${name}</b>${icon('down', 14)}</button>`;
+function osMenu(root, id, note) {
+  const { name: course, os } = COURSES[id];
+  const btn = $(`[popovertarget=oses-${id}]`, root);
   const row = (badge, name, about) => `<span class="k-badge">${badge}</span><span><b>${name}</b><em>${about}</em></span>`;
-  const pick = (id, label) => `<button data-os="${id}" aria-pressed="${store.os === id}">${label}</button>`;
-  const box = root.appendChild(el('<div class="menu oses" id="oses" popover></div>'));
+  const pick = (to, label) => `<button data-os="${to}" aria-pressed="${(store.os[id] || '') === to}">${label}</button>`;
+  const box = root.appendChild(el(`<div class="menu oses" id="oses-${id}" popover></div>`));
   box.addEventListener('beforetoggle', (e) => {
+    btn.classList.toggle('open', e.newState === 'open');
     if (e.newState !== 'open') return;
-    const r = $('.os-now', root).getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
     const below = innerHeight - r.bottom > 420 || r.top < innerHeight / 2; // 아래에 자리가 모자라면 단추 위로 연다
     box.style.cssText = `--x:${r.left}px;${below ? `--y:${r.bottom + 7}px` : `--y:${innerHeight - r.top + 7}px;top:auto;bottom:var(--y)`}`;
-    box.innerHTML = `<p><b>실습 환경 고르기</b><span>모든 실습에 적용돼요</span></p>
-      ${pick('', row(icon('check', 16), '추천 환경', bestOs()))}
+    box.innerHTML = `<p><b>실습 환경 고르기</b><span>${course}에만 적용돼요</span></p>
+      ${pick('', row(icon('check', 16), '추천 환경', `${DISTROS[os].best} ${DISTROS[os].name}로 열어요.`))}
       <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`)).join('')}</div></li>`).join('')}</ul>
       <p class="fine">${note}</p>`;
   });
@@ -87,11 +91,11 @@ function osMenu(root, note) {
     const b = e.target.closest('[data-os]');
     if (!b) return;
     box.hidePopover();
-    if (store.os === b.dataset.os) return;
-    store.os = b.dataset.os;
+    if ((store.os[id] || '') === b.dataset.os) return;
+    store.os[id] = b.dataset.os;
     save();
     route();
-    $('.front .os-now')?.focus({ preventScroll: true }); // 홈에서는 보던 단추에 그대로 머문다. 실습 화면은 터미널로 간다
+    $(`.front [popovertarget=oses-${id}]`)?.focus({ preventScroll: true }); // 홈에서는 보던 단추에 그대로 머문다. 실습 화면은 터미널로 간다
   });
 }
 
@@ -99,7 +103,7 @@ function osMenu(root, note) {
 
 class Lab {
   constructor(id, u, s) {
-    const course = courseOn(id, store.os);
+    const course = courseNow(id);
     const unit = u < 0 ? { name: '자유 실습', steps: [{ title: '마음껏 실험해 보세요', free: true }], ...course.free } : course.units[u];
     Object.assign(this, { id, u, s, course, unit, step: unit.steps[s], key: `${id}/${u + 1}/${s + 1}` });
 
@@ -108,7 +112,7 @@ class Lab {
         <a class="home" href="#/" aria-label="홈으로">${art('penguin', 26, 28)}</a>
         <button class="where" popovertarget="menu" title="다른 단원 고르기"><i>${u < 0 ? icon('screen') : badgeOf(unit)}</i><span><small>${rankOf(id)}. ${course.name}</small><b>${unit.name}</b></span>${icon('down', 14)}</button>
         <div class="menu" id="menu" popover></div>
-        ${osButton(course.os)}
+        ${osButton(id)}
         <nav class="steps" aria-label="단계">${u < 0 ? '' : `<b>${s + 1} / ${unit.steps.length}단계</b>` + unit.steps.map((x, i) => `<a href="${linkOf(id, u, i)}" class="${store.done[`${id}/${u + 1}/${i + 1}`] ? 'done' : ''} ${i === s ? 'now' : ''}" title="${kindOf(x)} · ${esc(x.title)}" aria-label="${i + 1}단계 ${esc(x.title)}">${i + 1}</a>`).join('')}</nav>
         <div class="sim" role="group" aria-label="연습용 되돌리기"><button data-do="undo">${icon('undo')}되돌리기</button><button data-do="reset" title="이 단계를 시작했을 때의 파일과 위치로 돌아가요. 실제 터미널에는 없는 연습용 기능이에요.">${icon('reset')}처음 상태로</button></div>
         <div class="views" role="group" aria-label="보조 화면"><button class="big" data-do="big" title="보조 화면을 잠깐 접고 터미널을 넓게 봐요. 한 번 더 누르면 돌아와요.">${icon('max')}터미널 크게</button><button data-view="motion" role="switch">${icon('motion')}모션그래픽<i></i></button><button data-view="gui" role="switch">${icon(['linux', 'mac'].includes(course.env) ? 'pc' : 'panel')}${GUI_LABEL[course.env]}<i></i></button></div>
@@ -133,7 +137,7 @@ class Lab {
     });
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.menu();
-    osMenu(this.el, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.');
+    osMenu(this.el, id, u < 0 ? '바꾸면 자유 실습을 처음부터 다시 시작해요.' : '바꾸면 이 단계를 처음부터 다시 시작해요. 완료 표시는 남아요.');
   }
 
   /* 단원 메뉴. 바깥을 누르거나 Esc를 치면 닫히는 일은 브라우저(popover)가 맡는다. */
@@ -531,7 +535,7 @@ class Lab {
 
 /* 실제 화면 부품으로 만든 과정 미리 보기. 정해 둔 크기로 그린 다음 카드에 맞게 줄인다. */
 function preview(id, lines, into) {
-  const course = courseOn(id, store.os);
+  const course = courseNow(id);
   let world = Lesson.start(course, course.free, {});
   const frame = makeFrame(course, { world, onTab() {} });
   const terms = world.tabs.map((tab, i) => new Terminal({ world: () => world, prompt: () => promptOf({ ...world, tab: i }), run: (line, io) => { const r = Shell.run(world, line, { ...io, cols: 80 }); world = r.world; return r; } }, sshBanner(course, tab)));
@@ -562,15 +566,15 @@ class Home {
     ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
     const road = ids.map((id) => `<li><button data-to="${id}">${mark(id)}<b>${COURSES[id].name}</b><span>${COURSES[id].card.when}</span></button></li>`).join('');
     const free = ids.map((id) => {
-      const course = courseOn(id, store.os);
-      return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', '')}</b>${course.card.tags.join(' · ')}</span></a></li>`;
+      const course = courseNow(id);
+      return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', '')}</b>${course.card.tags.join(' · ')}</span></a>${osButton(id)}</li>`;
     }).join('');
     const cards = ids.map((id) => {
-      const { name, card, units, os } = courseOn(id, store.os);
+      const { name, card, units, os } = courseNow(id);
       const keys = allOf(id);
       const n = doneIn(keys);
       return `<article class="course ${card.wide ? 'wide' : ''}" data-id="${id}"><div class="c-shot"></div><div class="c-text">
-        <header><h2>${mark(id)}${name}</h2><a href="#/${id}/free">${icon('screen', 17)}자유 실습</a></header><p>${card.text}${store.os ? '' : ` ${os.best} <b>${os.name}</b>로 연습해요.`}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <header><h2>${mark(id)}${name}</h2><a href="#/${id}/free">${icon('screen', 17)}자유 실습</a></header><p>${card.text}${store.os[id] ? '' : ` ${os.best} <b>${os.name}</b>로 연습해요.`}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
         <p class="prog" style="--p:${(n / keys.length) * 100}%"><span>${units.length}개 단원에 실습 ${keys.length}개</span><b>${n ? `${n}개 완료` : '아직 시작 전'}</b></p>${unitList(id)}</div></article>`;
     }).join('');
 
@@ -584,7 +588,7 @@ class Home {
           <p class="cta"><a class="main" href="${going ? store.last : '#/basic/1/1'}">${going ? '마지막 실습으로 돌아가기' : '처음부터 시작하기'}${icon('forward', 16)}</a><a class="try" href="#/${ids[0]}/free">${icon('screen', 17)}자유롭게 쳐 보기</a></p>
           <p class="nudge">${art('penguin', 38, 41)}<span>뭐가 뭔지 하나도 모르겠다고요?<br><a href="#/${ids[0]}/free">자유롭게 쳐 보기</a>를 누르고 아무거나 쳐 보세요.</span></p>
         </div>
-        <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(courseOn(ids[0], store.os), {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
+        <div class="h-show"><div class="h-line"><span class="h-ps">${promptOf(Lesson.start(courseNow(ids[0]), {}, {}))}</span><span class="h-cmd"></span><i></i></div></div>
       </header>
       <main id="courses">
         <h2 class="sec">이렇게 배워요</h2>
@@ -592,12 +596,12 @@ class Home {
         <h2 class="sec">어떤 실습을 할까요?</h2>
         <p class="lead">1번부터 차례로 해도 좋고, 하는 일에 맞는 것부터 골라도 좋아요.</p>
         <ol class="road">${road}</ol>
-        <section class="play"><div><h3>잘 모르겠다면<br>일단 두들겨 볼래요?</h3><p>무엇부터 할지 고민된다면 아무 <b>자유 실습</b>이나 눌러 보세요. 정답도 목표도 없는 연습장이에요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><div class="p-os"><h4>어떤 컴퓨터에서 쳐 볼까요?</h4>${osButton(DISTROS[store.os] || { name: '추천 환경' })}</div><ul>${free}</ul><p>우분투, 레드햇, 맥처럼 <b>내가 쓰는 환경</b>을 고를 수 있어요. 고른 환경은 모든 실습에 이어져요.</p></div></section>
+        <section class="play"><div><h3>잘 모르겠다면<br>일단 두들겨 볼래요?</h3><p>무엇부터 할지 고민된다면 아무 <b>자유 실습</b>이나 눌러 보세요. 정답도 목표도 없는 연습장이에요. 다 지워 버려도 <b>처음 상태로</b>를 누르면 그대로 돌아와요.</p></div><div><h4>어떤 컴퓨터에서 쳐 볼까요?</h4><ul>${free}</ul><p><b>환경 이름</b>을 누르면 우분투, 레드햇, 맥처럼 내가 쓰는 환경으로 바꿔요. 실습마다 따로 기억해요.</p></div></section>
         <div class="cards">${cards}</div>
         <footer><p>여기서 실행한 명령은 브라우저 안의 가상 컴퓨터에서만 동작해요. 내 컴퓨터의 파일은 바뀌지 않아요.</p><p>진행 기록은 지금 이 브라우저에만 저장돼요. 다른 사람에게 보이거나 섞이지 않아요.${going || doneIn(ids.flatMap(allOf)) ? ' 여럿이 쓰는 컴퓨터라면 마칠 때 지워 주세요. <button data-do="forget">진행 기록 지우기</button>' : ''}</p></footer>
       </main>
     </div>`);
-    osMenu(this.el, '실습하는 화면의 위쪽에서도 언제든 바꿀 수 있어요.');
+    for (const id of ids) osMenu(this.el, id, '실습하는 화면의 위쪽에서도 언제든 바꿀 수 있어요.');
     this.motion = new Motion({ end: () => this.next() });
     $('.h-show', this.el).append(this.motion.el);
     this.el.addEventListener('click', (e) => {
@@ -609,7 +613,7 @@ class Home {
 
   begin() {
     for (const [id, { card }] of Object.entries(COURSES)) preview(id, card.show, $(`[data-id=${id}] .c-shot`, this.el));
-    const basic = courseOn('basic', store.os);
+    const basic = courseNow('basic');
     this.world = Lesson.start(basic, basic.free, {});
     this.i = 0;
     this.alive = true;
@@ -647,7 +651,7 @@ history.scrollRestoration = 'manual';
 
 function route() {
   const [, id, u, s] = location.hash.split('/');
-  if (u === 'free' && Object.hasOwn(DISTROS, s || '')) { store.os = s; return location.replace(`#/${id}/free`); } // 환경까지 정해 둔 주소
+  if (u === 'free' && Object.hasOwn(COURSES, id) && Object.hasOwn(DISTROS, s || '')) { store.os[id] = s; return location.replace(`#/${id}/free`); } // 환경까지 정해 둔 주소
   const back = history.state || (page && page.near?.(-1)?.href === location.hash); // 상태가 적혀 있으면 이미 와 본 방문 기록이다
   history.replaceState(1, '');
   if (page) mark();
@@ -670,6 +674,7 @@ function route() {
 
 document.body.prepend(el(SPRITE));
 addEventListener('hashchange', route);
+addEventListener('storage', () => { store.os = recall('localStorage').os || {}; }); // 다른 탭에서 고른 환경을 옛것으로 덮어쓰지 않는다
 addEventListener('pagehide', () => { mark(); keep('sessionStorage', spots); });
 let resizing;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => page?.refit(), 150); });
