@@ -51,6 +51,7 @@ table('ls', files1, [
   ['ls Data', "ls: cannot access 'Data': No such file or directory\n"],
   ['ls -r | head -n 2', 'notes.md\nmy file.txt\n'],
   ['ls -d data', 'data\n'],
+  ['ls -d */', 'data/  Desktop/  Documents/\n'],
   ['ls *.zip', "ls: cannot access '*.zip': No such file or directory\n"],
 ]);
 check('ls -lh 크기', /^-rw-rw-r-- 1 user user 4\.9K \w{3} [ \d]\d \d\d:\d\d big\.bin\n$/.test(run(world(files1), 'ls -lh big.bin').text), true);

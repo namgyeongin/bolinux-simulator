@@ -256,6 +256,7 @@ class Runner {
           .map((k) => ({ ino: k.ino, path: join(k.name) }));
       });
     }
+    if (chars.at(-1).c === '/') return found.filter((f) => fs.get(f.ino).dir).map((f) => f.path + '/'); // */ 는 폴더만 고른다
     return found.map((f) => f.path);
   }
 }
