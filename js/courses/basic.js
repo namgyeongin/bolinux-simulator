@@ -419,7 +419,7 @@ COURSES.basic = {
 
     /* ───────────────────────── 06 ───────────────────────── */
     {
-      no: '06', name: '데이터 흐름', sum: '파이프, 리다이렉션, wc', win: false,
+      no: '06', name: '데이터 흐름', sum: '파이프, 리다이렉션, wc',
       home: { 'app.log': APP_LOG },
       steps: [
         {
@@ -484,7 +484,7 @@ COURSES.basic = {
 
     /* ───────────────────────── 07 ───────────────────────── */
     {
-      no: '07', name: '권한', sum: 'chmod, chown, 사용자와 그룹', win: false,
+      no: '07', name: '권한', sum: 'chmod, chown, 사용자와 그룹',
       home: { 'report.txt': F('4분기 보고서\n', { mode: 0o664 }), 'plan.txt': F('팀 계획\n', { mode: 0o664 }) },
       homes: { minsu: { 'diary.txt': F('비밀 일기\n', { mode: 0o600 }) } },
       fs: { srv: { team: D({ 'salary.txt': F('급여 자료\n', { own: 'minsu', grp: 'minsu', mode: 0o600 }) }, { own: 'user', grp: 'team', mode: 0o775 }) } },

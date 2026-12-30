@@ -67,8 +67,6 @@ class Lab {
     const course = { ...COURSES[id], ...other };
     const unit = u < 0 ? { name: '자유 실습', steps: [{ title: '마음껏 실험해 보세요', free: true }], ...course.free } : course.units[u];
     Object.assign(this, { id, u, s, course, unit, step: unit.steps[s], key: `${id}/${u + 1}/${s + 1}` });
-    // 독립 실습은 보조 화면을 끄고 시작한다. 켤 수는 있지만 평소 설정에는 저장하지 않는다.
-    this.view = this.step.solo ? { motion: false, gui: false, guide: true } : store;
 
     this.el = el(`<div class="lab ${course.env}">
       <header class="bar">
@@ -128,7 +126,7 @@ class Lab {
     this.terms?.forEach((t) => t.destroy());
     this.frame?.el.remove();
     this.world = Lesson.start(course, unit, step);
-    Object.assign(this, { log: [], past: [], known: {}, passed: false, fit: unit.win !== false });
+    Object.assign(this, { log: [], past: [], known: {}, passed: false });
     this.frame = makeFrame(course, { root: step.root || unit.root, world: this.world, onTab: (i) => this.openTab(i) });
     this.terms = this.world.tabs.map((tab, i) => new Terminal({
       world: () => ({ ...this.world, tab: i }),
@@ -173,12 +171,6 @@ class Lab {
     const traces = pipes.flat();
     const acts = traces.flatMap((t) => [...t.acts, ...(t.sink && !t.sink.hole ? [{ k: 'sink', path: t.sink.path, how: t.sink.how }] : [])]);
     this.shot = { a: pipes[0].a, b: pipes.at(-1).b, acts, name: traces.at(-1).name };
-    const kind = pipes.map(sceneKind).filter(Boolean).at(-1);
-    // 탐색기는 대응되는 동작에만 보여준다: 폴더와 파일 다루기, 파일 하나 읽기, 결과를 파일로 저장하기.
-    // 파이프나 권한처럼 Windows와 비교하면 오해하기 쉬운 동작에서는 접고, 오타처럼 무관한 입력에서는 그대로 둔다.
-    const t = traces.at(-1);
-    if (!['word', 'who', undefined].includes(kind) && !(t.name === 'echo' && !t.sink)) this.fit = kind === 'tree' || (kind === 'flow' && pipes.at(-1).length === 1 && !t.sink?.hole && (!!t.sink || ['cat', 'head', 'tail', 'less'].includes(t.name)));
-    if (!Shell.fs(this.world).mac && this.course.env === 'mac') this.fit = false; // Finder로는 ssh로 접속한 서버 안을 볼 수 없다
     this.layout();
     const scenes = scenesOf(res, {
       target: this.step.target, title: this.said ? this.said.title : '', was: this.net(res.was).path, ...this.net(res.world),
@@ -291,9 +283,11 @@ class Lab {
   }
 
   /* ── 화면 그리기 ── */
+  /* 켜고 끈 화면은 어느 실습에서나 똑같이 이어진다. 처음에는 모두 켜져 있다. */
   layout() {
-    const { motion, gui, guide } = this.big ? { guide: this.view.guide } : this.view; // big 터미널 크게: 설정은 그대로 두고 보조 화면만 잠깐 접는다
-    Object.assign(this.el.dataset, { motion: motion ? 'on' : 'off', gui: gui ? 'on' : 'off', guide: guide ? 'on' : 'off', fit: this.fit ? 'yes' : 'no' });
+    const { motion, gui, guide } = this.big ? { guide: store.guide } : store; // big 터미널 크게: 설정은 그대로 두고 보조 화면만 잠깐 접는다
+    const far = this.course.env === 'mac' && !Shell.fs(this.world).mac; // Finder로는 ssh로 접속한 서버 안을 볼 수 없다
+    Object.assign(this.el.dataset, { motion: motion ? 'on' : 'off', gui: gui ? 'on' : 'off', guide: guide ? 'on' : 'off', fit: far ? 'no' : 'yes' });
     for (const b of $$('.views [data-view]', this.el)) b.setAttribute('aria-checked', b.dataset.view === 'motion' ? !!motion : !!gui);
     const big = $('.big', this.el);
     big.setAttribute('aria-pressed', !!this.big);
@@ -301,9 +295,9 @@ class Lab {
     this.terms.forEach((t) => t.refit());
   }
   toggle(name) {
-    this.view[name] = (this.big && name !== 'guide') || !this.view[name];
+    store[name] = (this.big && name !== 'guide') || !store[name];
     if (name !== 'guide') this.big = false;
-    if (this.view === store) save();
+    save();
     this.layout();
     this.refit();
     this.term.focus();
@@ -420,7 +414,7 @@ class Lab {
     const done = open ? goals.filter((g) => g.ok).length : 0;
     const left = goals.length - done;
     const how = !story ? '' : ok ? '모두 해냈어요!'
-      : !open ? '보조 화면 없이 터미널만 보고 풀어 보세요. 다 했다고 생각되면 **정답 확인**을 누르세요.'
+      : !open ? '먼저 힌트 없이 스스로 풀어 보세요. 다 했다고 생각되면 **정답 확인**을 누르세요.'
       : rules.some((r) => r.now) ? '지키지 못한 조건이 있어요. 빨간 글씨를 확인해 보세요.'
       : solo ? `아직 ${left}개가 남았어요. 마저 해낸 다음 **다시 확인**을 누르세요.`
       : done ? `좋아요. 이제 ${left}개 남았어요.` : '터미널에 명령을 입력해 보세요. 해낸 일은 저절로 체크돼요.';
@@ -526,7 +520,7 @@ class Home {
       ['c', '개념', '짧은 설명을 읽고 **시연 보기**를 눌러요. 명령이 하는 일을 먼저 눈으로 봐요.', `<span class="main">${icon('play', 14)}시연 보기</span>`],
       ['g', '따라 하기', '적힌 명령을 터미널에 그대로 입력하고, 나온 결과를 어떻게 읽는지 배워요.', '<code><u>$</u> pwd</code>'],
       ['m', '미션', '할 일을 보고 명령을 스스로 골라요. 해내면 저절로 체크되고, 막히면 힌트를 봐요.', `<ol><li class="ok"><i>${icon('check', 14)}</i>폴더 만들기</li><li><i>2</i>사진 옮기기</li></ol>`],
-      ['m', '독립 실습', '보조 화면 없이 터미널만 보고 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
+      ['m', '독립 실습', '명령부터 순서까지 스스로 정해서 풀어요. 다 했다고 생각되면 **정답 확인**을 눌러요.', '<span class="main">정답 확인</span>'],
     ].map(([k, name, text, pic]) => `<li class="${k}"><div class="todo" aria-hidden="true">${pic}</div><h3>${name}</h3><p>${rich(text)}</p></li>`).join('');
     const road = ids.map((id) => `<li><button data-to="${id}">${mark(id)}<b>${COURSES[id].name}</b><span>${COURSES[id].card.when}</span></button></li>`).join('');
     const free = ids.flatMap((id) => [[id, `#/${id}/free`, {}], [id, `#/${id}/free/mac`, COURSES[id].free.mac]]).filter(([, , other]) => other).map(([id, to, other]) => {
