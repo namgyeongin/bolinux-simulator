@@ -8,7 +8,7 @@
 
 편집기나 채팅 앱의 미리보기는 스크립트를 실행하지 않을 수 있으니 Chrome이나 Edge로 여세요.
 
-웹에 올릴 때는 `index.html`과 `css`, `js`, `fonts` 폴더를 그대로 올리면 됩니다.
+웹에 올리는 방법은 [배포하기](#배포하기)에 있습니다.
 
 모든 명령은 브라우저 안의 가상 환경에서만 동작하며, 실제 컴퓨터의 파일은 건드리지 않습니다. 진행 기록과 화면 설정, 고른 환경은 그 브라우저에만 저장되고, 기록은 홈 맨 아래에서 지울 수 있습니다.
 
@@ -84,6 +84,7 @@ js/
   motion.js                   모션그래픽 (재생 속도는 SPEED, 파란 화살표는 ARROW)
   split.js                    화면 사이의 구분선
   app.js                      홈과 실습 화면을 연결
+build.sh         배포할 때 테스트하고 올릴 파일만 dist에 모으는 일
 tests/           test.mjs 기본 동작 · engine.mjs 실제 리눅스와 견준 출력, 오류, 해설 · courses.mjs 모든 문제 · mac.mjs 맥 · distro.mjs 리눅스 종류와 버전 · options.mjs 옵션
 ```
 
@@ -149,6 +150,20 @@ node tests/test.mjs
 ```
 
 화면을 그리는 파일은 문법이 틀리거나 이름이 겹치는 곳만 찾아 줍니다. 화면이 제대로 보이는지는 브라우저에서 직접 확인해야 합니다. 1280×720, 768×1024, 390×844 크기에서 터미널이 바로 보이는지, 글과 서버 탭, 환경 이름이 가려지지 않는지 살펴보세요. 환경 이름은 Amazon Linux 2023이 가장 깁니다.
+
+## 배포하기
+
+Cloudflare Pages에 무료로 올립니다. 처음 한 번만 Cloudflare의 **Workers & Pages**에서 Pages 프로젝트를 만들어 이 저장소를 연결하고, 다음과 같이 적습니다.
+
+| 항목 | 값 |
+|---|---|
+| Project name | `bolinux` (주소가 `bolinux.pages.dev`로 정해집니다) |
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | `bash build.sh` |
+| Build output directory | `dist` |
+
+연결한 다음부터는 `main`에 푸시할 때마다 저절로 배포됩니다. `build.sh`가 먼저 테스트를 돌리고, 하나라도 실패하면 배포를 멈춰 기존 사이트를 그대로 둡니다. 통과하면 `index.html`과 `css`, `js`, `fonts` 폴더만 올립니다. 새 폴더를 사이트에 올려야 한다면 `build.sh`의 마지막 줄에 추가합니다.
 
 ## 아직 고치지 않은 문제
 
