@@ -66,7 +66,7 @@
 ```text
 index.html
 css/  app.css 전체 배치와 가이드 · screens.css 터미널, 탐색기, 맥, VS Code, MobaXterm · motion.css 모션그래픽
-fonts/           터미널 글꼴
+fonts/           본문 글꼴과 터미널 글꼴
 js/
   fs.js          가상 파일 시스템과 권한
   shell.js       입력한 줄을 해석하고 실행
@@ -194,3 +194,4 @@ Cloudflare Pages에 무료로 올립니다. 처음 한 번만 Cloudflare의 **Wo
 - 펭귄과 아이콘은 이미지 파일이 아니라 `js/icons.js`에 코드로 직접 그린 그림입니다.
 - 우분투를 비롯한 리눅스, Windows, macOS, VS Code, MobaXterm 화면은 학습을 위해 비슷하게 그린 것이며 각 회사와 관련이 없습니다.
 - 터미널 글꼴은 Canonical의 [Ubuntu Sans Mono](https://ubuntu.com/legal/font-licence)(Ubuntu Font Licence 1.0)입니다.
+- 본문 글꼴은 [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR)([OFL 1.1](fonts/NotoSansKR-OFL.txt))입니다. 빨리 열리도록 자주 쓰는 한글 2,350자와 사이트에 쓰인 글자, 굵기 400~800만 담았습니다. 담지 않은 글자는 기기에 있는 글꼴로 보입니다.

@@ -1,6 +1,7 @@
 /* 공통 색과 글꼴, 실습 화면의 뼈대, 해설, 홈 */
 
 @font-face { font-family: 'Ubuntu Sans Mono'; src: url(../fonts/UbuntuSansMono.ttf); font-weight: 400 700; font-display: block; }
+@font-face { font-family: 'Noto Sans KR'; src: url(../fonts/NotoSansKR.woff2); font-weight: 400 800; font-display: swap; }
 
 :root {
   --bg: #eeeef4;
@@ -15,7 +16,7 @@
   --orange: #e95420; /* 현재 위치 */
   --green: #11805a;  /* 성공, 새로 생김 */
   --red: #cb2a48;    /* 삭제, 오류 */
-  --sans: 'Pretendard Variable', Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --sans: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --mono: 'Ubuntu Sans Mono', D2Coding, NanumGothicCoding, Consolas, 'Malgun Gothic', monospace;
   --win: 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
   --shadow: 0 1px 2px #1d1b2610, 0 12px 32px -18px #1d1b2650;
