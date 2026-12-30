@@ -244,26 +244,29 @@ class FolderMap {
     if (tty) box.append(this.tty = el(`<div class="tty"><em>화면 출력</em><span>${tty.slice(0, 12).map((x) => `<b style="opacity:0">${esc(x.text)}</b>`).join('')}${tty.length > 12 ? `<i>외 ${tty.length - 12}개</i>` : ''}</span></div>`));
     let gap;
     let bound;
-    const pack = (n) => { // 깊이별 [왼쪽 끝, 오른쪽 끝]을 돌려준다. 기준은 n의 가운데
+    const seat = (n) => (n.key === a.cwd || n.key === b.cwd ? 92 : 0); // 펭귄과 이름표가 설 자리
+    const pack = (n) => { // 깊이별 [왼쪽 끝, 오른쪽 끝, 이름표의 오른쪽 끝, 위층에서 내려온 묶음의 왼쪽 끝]을 돌려준다. 기준은 n의 가운데
       n.w = n.el.offsetWidth;
       n.h = n.el.offsetHeight;
       const all = [];
       for (const k of n.kids) {
         const rows = pack(k);
-        k.dx = Math.max(0, ...rows.map(([l], d) => (all[d] ? all[d][1] + 16 - l : 0)));
-        rows.forEach(([l, r], d) => { all[d] = [Math.min(all[d] ? all[d][0] : Infinity, l + k.dx), r + k.dx]; });
+        k.dx = Math.max(0, ...rows.flatMap(([l, , , tray], d) => (all[d] ? [all[d][1] + 16 - l, all[d][2] - tray] : 0)));
+        rows.forEach(([l, r, tag, tray], d) => {
+          const was = all[d] || [Infinity, 0, -Infinity, Infinity];
+          all[d] = [Math.min(was[0], l + k.dx), r + k.dx, Math.max(was[2], tag + k.dx), Math.min(was[3], tray + k.dx)];
+        });
       }
       const mid = n.kids.length ? (n.kids[0].dx + n.kids.at(-1).dx) / 2 : 0;
       n.kids.forEach((k) => { k.dx -= mid; });
-      const own = [-n.w / 2, n.w / 2];
+      const own = [-n.w / 2, n.w / 2, n.w / 2 + seat(n), Infinity];
       const tall = Math.floor((n.h + 10) / (NODE_H + gap)); // 여러 줄인 파일 묶음은 아래층 자리까지 차지한다
-      return [own, ...Array(tall).fill(own), ...all.map(([l, r]) => [l - mid, r - mid])];
+      return [own, ...Array(tall).fill([...own.slice(0, 3), own[0]]), ...all.map((row) => row.map((x) => x - mid))];
     };
     const place = (n, x, y, depth) => {
       n.kids.forEach((k) => place(k, x + k.dx, y + NODE_H + gap, depth + 1));
       Object.assign(n, { x, y });
-      const seat = n.key === a.cwd || n.key === b.cwd ? 92 : 0; // 펭귄과 이름표가 설 자리
-      bound = { l: Math.min(bound.l, n.x - n.w / 2 - (n.key === target ? 9 : 0)), r: Math.max(bound.r, n.x + n.w / 2 + seat), b: Math.max(bound.b, y + n.h), d: Math.max(bound.d, depth) };
+      bound = { l: Math.min(bound.l, n.x - n.w / 2 - (n.key === target ? 9 : 0)), r: Math.max(bound.r, n.x + n.w / 2 + seat(n)), b: Math.max(bound.b, y + n.h), d: Math.max(bound.d, depth) };
     };
     const layout = () => { bound = { l: 0, r: 0, b: 0, d: 0 }; pack(root); place(root, 0, 0, 0); };
     const W = box.clientWidth - 32;
