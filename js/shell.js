@@ -249,9 +249,8 @@ class Runner {
   /* 단어 하나를 실제 인수들로 펼친다: ~, $변수, 와일드카드 */
   expand(word) {
     const { name } = this.who;
-    const { old } = Shell.sess(this.w);
     const vars = {
-      HOME: Shell.home(Shell.host(this.w), name), USER: name, LOGNAME: name, PWD: Shell.cwd(this.w), OLDPWD: old ? Shell.fs(this.w).path(old) : '',
+      HOME: Shell.home(Shell.host(this.w), name), USER: name, LOGNAME: name, PWD: Shell.cwd(this.w), OLDPWD: Shell.sess(this.w).old || '',
       HOSTNAME: Shell.host(this.w).name, SHELL: this.mac ? '/bin/zsh' : '/bin/bash', '?': String(this.code), 0: this.file || this.bash,
     };
     const value = (v) => {
@@ -332,7 +331,7 @@ class Ctx {
     if (to === this.fd[1]) this.t.put += s;
     if (fd === 2) this.t.errTo = typeof to === 'number' ? this.path(to) : to;
     if (to === 'pipe') this.t.piped += s;
-    else if (typeof to === 'number') this.fs.set(to, { text: this.fs.get(to).text + s, mtime: Date.now() });
+    else if (typeof to === 'number') this.fs.set(to, { text: fromBytes(toBytes(this.fs.get(to).text + s)), mtime: Date.now() });
     else this.up ? this.up.write(fd, s, true, to === 'tty' ? 1 : 2) : this.r.out.push({ fd, s });
   }
   out(s) { this.write(1, s); }
@@ -452,7 +451,7 @@ class Ctx {
       code = cmd.run(args, this) || 0;
     } catch (e) {
       if (!(e instanceof Usage)) throw e;
-      code = this.fail(e.message, ['ls', 'grep', 'sort', 'cd', 'pwd'].includes(name) ? 2 : 1);
+      code = this.fail(e.message, ['ls', 'grep', 'sort', 'cd', 'pwd', 'history'].includes(name) ? 2 : 1);
     }
     return code === 2 && this.mac && !GNU_LIKE.includes(name) ? 1 : code; // 맥에서 실패를 2로 알리는 명령은 grep과 sort뿐이다
   }
@@ -460,16 +459,17 @@ class Ctx {
   /* 셸 스크립트 실행: ./이름 은 실행 권한(x)이, bash 이름 은 읽기 권한(r)만 필요하다. */
   script(name, needX) {
     const w = this.walk(name, 'run');
-    const bad = (why, code) => this.fail(`${needX ? this.r.bash : this.t.name}: ${name}: ${why}`, code, w);
+    const n = w.ino && this.fs.get(w.ino);
+    const dash = this.os.family === 'debian' && (needX ? /^#! *\/bin\/sh\b/.test(n?.text) : this.t.name === 'sh'); // 우분투와 데비안의 sh는 bash가 아니라 더 작은 셸(dash)이다
+    const bad = (why, code) => (dash && !needX ? this.fail(`sh: 0: cannot open ${name}: ${why === ERR.ENOENT ? 'No such file' : why}`, 2, w) : this.fail(`${needX ? this.r.bash : this.t.name}: ${name}: ${why}`, code, w));
     if (w.err) return bad(ERR[w.err], 127);
-    const n = this.fs.get(w.ino);
     if (n.dir) return bad(ERR.EISDIR, 126);
     if ((needX && !this.may(n, 1)) || !this.may(n, 4)) return bad(ERR.EACCES, 126);
     this.act('run', { path: this.path(n.ino) });
     if (this.r.depth > 4) throw new Sim('스크립트가 자기 자신을 계속 부르고 있어 멈췄어요.');
     const tabs = Shell.tabs(this.w);
-    const { script, file } = this.r;
-    Object.assign(this.r, { script: this, file: name, code: 0 });
+    const { script, file, dash: was } = this.r;
+    Object.assign(this.r, { script: this, file: name, dash, code: 0 });
     this.r.depth++;
     try {
       for (const line of n.text.split('\n')) this.r.line(line);
@@ -478,7 +478,7 @@ class Ctx {
       this.r.code = e.code; // exit는 스크립트만 끝낸다
     }
     this.r.depth--;
-    Object.assign(this.r, { script, file });
+    Object.assign(this.r, { script, file, dash: was });
     this.w.tabs = tabs; // 스크립트 안의 cd는 밖으로 새지 않는다
     return this.r.code;
   }

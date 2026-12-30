@@ -164,7 +164,7 @@ table('grep', files4, [
   ["grep -E 'disk|net' logs/app.log", 'ERROR disk full\nERROR net ERROR\n'],
   ["grep 'disk|net' logs/app.log", ''],
   ["grep '^ERROR' logs/app.log", 'ERROR disk full\nERROR net ERROR\n'],
-  ["grep '[' logs/app.log", 'grep: Unmatched [, [^, [:, [., or [=\n'],
+  ["grep '[E' logs/app.log", 'grep: Unmatched [, [^, [:, [., or [=\n'],
 ]);
 table('find', files4, [
   ['find', '.\n./logs\n./logs/app.log\n./logs/old\n./logs/old/app.log\n./README.md\n./src\n./src/main.c\n'],

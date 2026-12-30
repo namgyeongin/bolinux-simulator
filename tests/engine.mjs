@@ -133,4 +133,109 @@ export default function testEngine({ app, check, run }) {
     [BOTH, 'grep --count=3 a memo.txt', "grep: option '--count' doesn't allow an argument\nUsage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\n", 2],
     ['ubuntu26', 'cat --number=1 memo.txt', "error: unexpected value '1' for '--number' found; no more were expected\n\nUsage: cat [OPTION]... [FILE]...\n\nFor more information, try '--help'.\n", 1],
   ]);
+
+  /* ── 숫자와 바이트 ── */
+  rows([
+    [BOTH, 'wc -L /no1 /no2', 'wc: /no1: No such file or directory\nwc: /no2: No such file or directory\n0 total\n', 1],
+    [BOTH, 'wc docs memo.txt', 'wc: docs: Is a directory\n      0       0       0 docs\n      1       1       9 memo.txt\n      1       1       9 total\n', 1],
+    ['mac', 'wc -l docs', 'wc: docs: read: Is a directory\n', 1],
+    [BOTH, 'echo hi | wc -l - -', '      1 -\n      0 -\n      1 total\n'],
+    [BOTH, 'echo beta | wc -l -', '1 -\n'],
+    [BOTH, 'echo 😀 | wc -L', '2\n'],
+    [BOTH, 'echo 가 | head -c 1 | wc -c', '1\n'],
+    [BOTH, 'echo 가 | tail -c 2 | wc -c', '2\n'],
+    [BOTH, 'echo 가 > a; head -c 2 a > b; tail -c +3 a >> b; cat b', '가\n'], // 나누었다가 이어 붙이면 원래대로
+    [BOTH, 'head -c 1 -n 2 memo.txt', 'ORIGINAL\n'],
+    [BOTH, 'head -n 2 -c 1 memo.txt', 'O'],
+    ['mac', 'head -c 1 -n 2 memo.txt', "head: can't combine line and byte counts\n", 1],
+    [BOTH, 'head -n 1k memo.txt', 'ORIGINAL\n'],
+    [BOTH, 'head -n x memo.txt', 'head: invalid number of lines: ‘x’\n', 1],
+    [BOTH, 'head -n 0 docs', ''],
+    [BOTH, 'tail -n 0 nope', ''],
+    [BOTH, 'tail -n 1 docs memo.txt', "==> docs <==\ntail: error reading 'docs': Is a directory\n\n==> memo.txt <==\nORIGINAL\n", 1],
+    [BOTH, 'cat memo.txt /nope report.txt', 'ORIGINAL\ncat: /nope: No such file or directory\nDELTA\n', 1],
+    [BOTH, "echo -e '1000M\\n1G\\n1200M\\n2K\\n900\\n-1K\\n-2G' | sort -h", '-2G\n-1K\n900\n2K\n1000M\n1200M\n1G\n'],
+    [BOTH, 'sort -n -h memo.txt', "sort: options '-hn' are incompatible\n", 2],
+  ]);
+
+  /* ── echo ── */
+  rows([
+    [BOTH, "echo -e -E 'a\\nb'", 'a\\nb\n'],
+    [BOTH, "echo -e 'hi\\cbye'", 'hi'],
+    [BOTH, "echo -e '\\x41\\0102'", 'AB\n'],
+    [BOTH, "echo -e '\\0352\\0260\\0200'", '가\n'],
+    [BOTH, 'echo "echo -e hi" > a.sh; bash a.sh', 'hi\n'],
+    ['ubuntu24 debian12', 'echo "echo -e hi" > a.sh; sh a.sh', '-e hi\n'],
+    ['rhel9 mac', 'echo "echo -e hi" > a.sh; sh a.sh', 'hi\n'],
+    ['ubuntu24', 'sh nope', 'sh: 0: cannot open nope: No such file\n', 2],
+    ['rhel9', 'sh nope', 'sh: nope: No such file or directory\n', 127],
+  ]);
+
+  /* ── grep ── */
+  rows([
+    [BOTH, "echo ab | grep -Eo 'a|ab'", 'ab\n'],
+    [BOTH, "echo 123 | grep '[[:digit:]]'", '123\n'],
+    [BOTH, "echo 123 | grep '[:digit:]'", 'grep: character class syntax is [[:space:]], not [:space:]\n', 2],
+    [BOTH, 'echo 가방 | grep -w 가', '', 1],
+    [BOTH, 'echo 가 방 | grep -w 가', '가 방\n'],
+    [BOTH, 'echo -1 | grep -- -1', '-1\n'],
+    [BOTH, 'grep -E -F A memo.txt', 'grep: conflicting matchers specified\n', 2],
+    [BOTH, 'grep -r A memo.txt', 'ORIGINAL\n'],
+    [BOTH, 'grep -r h docs memo.txt', 'docs/a.TXT:hello\n'],
+    [BOTH, 'grep -H -h A memo.txt', 'ORIGINAL\n'],
+    [BOTH, 'grep -q A memo.txt nope', ''],
+    [BOTH, 'grep -q Z memo.txt nope', 'grep: nope: No such file or directory\n', 2],
+    [BOTH, "echo 'x*a' | grep '*a'", 'x*a\n'],
+    [BOTH, "echo '(a' | grep -E '(a'", 'grep: Unmatched ( or \\(\n', 2],
+    [BOTH, "echo abab | grep '\\(ab\\)\\{2\\}'", 'abab\n'],
+    [BOTH, "echo abab | grep -E '(a)(b)\\1\\2'", 'abab\n'],
+    [BOTH, 'echo hi | grep -c hi - memo.txt', '(standard input):1\nmemo.txt:0\n'],
+  ]);
+
+  /* ── find, du, df ── */
+  rows([
+    [BOTH, "find . -user 1000 -name '*.txt'", './memo.txt\n./report.txt\n'],
+    [BOTH, 'find . -user 77777', ''],
+    [BOTH, 'find . -size 1 -name memo.txt', './memo.txt\n'],
+    [BOTH, 'find . -size 1x', "find: invalid -size type `x'\n", 1],
+    [BOTH, 'find . -type f docs', "find: paths must precede expression: `docs'\nfind: possible unquoted pattern after predicate `-type'?\n", 1],
+    [BOTH, 'find docs -type f,d', 'docs\ndocs/a.TXT\n'],
+    [BOTH, 'find . -type l', ''],
+    [BOTH, 'du -d abc', "du: invalid maximum depth ‘abc’\nTry 'du --help' for more information.\n", 1],
+    [BOTH, 'du -s -d 1', "du: warning: summarizing conflicts with --max-depth=1\nTry 'du --help' for more information.\n", 1],
+    ['ubuntu26', 'du -s -d 1', 'du: summarizing conflicts with --max-depth=1\n', 1],
+    ['ubuntu24', 'du -d -1 docs', '8\tdocs\n'],
+    ['rhel9', 'du -d -1 docs', /^du: invalid maximum depth ‘-1’\n/, 1],
+    [BOTH, 'du -s docs docs', '8\tdocs\n'],
+    [BOTH, 'df nope', 'df: nope: No such file or directory\n', 1],
+  ]);
+  check('df는 적은 경로가 들어 있는 디스크만 보여준다', ops('df /app/data | wc -l').text, '2\n');
+  check('df는 적은 경로가 들어 있는 디스크만 보여준다 · 디스크', /\/app\n$/.test(ops('df /app/data').text), true);
+  check('wc -c는 연습용 파일의 정해 둔 크기를 보여준다', /^9\d{9} /.test(ops(['sudo -l', 'wc -c /app/data/products.db']).text) || ops('wc -c /app/data/products.db').text, true);
+
+  /* ── 계정과 권한 ── */
+  rows([
+    [BOTH, 'whoami extra', "whoami: extra operand ‘extra’\nTry 'whoami --help' for more information.\n", 1],
+    [BOTH, 'uname extra', "uname: extra operand ‘extra’\nTry 'uname --help' for more information.\n", 1],
+    ['ubuntu26', 'whoami extra', "error: unexpected argument 'extra' found\n\nUsage: whoami\n\nFor more information, try '--help'.\n", 1],
+    [BOTH, 'id -un 0 root', 'root\nroot\n'],
+    ['centos7 rhel8', 'id -un root root', /^id: extra operand ‘root’\n/, 1],
+    [BOTH, 'groups nouser root', 'groups: ‘nouser’: no such user\nroot : root\n', 1],
+    ['ubuntu24', 'mkdir -m u=rwx new; ls -ld new', /^drwxrwxrwx/],
+    ['rhel9', 'mkdir -m u=rwx new; ls -ld new', /^drwxr-xr-x/],
+    [BOTH, 'chmod 604 memo.txt; chmod g=o memo.txt; ls -l memo.txt', /^-rw-r--r--/],
+    [BOTH, 'chmod u+x-w memo.txt; ls -l memo.txt', /^-r-x/],
+    [BOTH, 'chmod 00640 memo.txt; ls -l memo.txt', /^-rw-r-----/],
+    [BOTH, 'chmod 12345 memo.txt', "chmod: invalid mode: ‘12345’\nTry 'chmod --help' for more information.\n", 1],
+    [BOTH, 'chown -v : memo.txt', "ownership of 'memo.txt' retained\n"],
+    [BOTH, 'chown -v :user memo.txt', "ownership of 'memo.txt' retained as user:user\n"],
+    [BOTH, 'chown -v root memo.txt', "chown: changing ownership of 'memo.txt': Operation not permitted\nfailed to change ownership of 'memo.txt' from user to root\n", 1],
+    [BOTH, 'sudo chown -v 0:0 memo.txt; ls -l memo.txt', /^changed ownership of 'memo.txt' from user:user to 0:0\n.* root root /],
+    [BOTH, 'sudo chown 4321 memo.txt; ls -l memo.txt', / 1 4321 user /],
+    [BOTH, 'rm -if memo.txt; ls', 'box  docs  report.txt\n'],
+    [BOTH, 'cd docs; cd ../box; cd -', '/home/user/docs\n'],
+    [BOTH, 'history -1', /^bash: history: -1: invalid option\n/, 2],
+    [BOTH, 'help ls', /^bash: help: no help topics match `ls'\./, 1],
+  ]);
+  check('특수 권한은 제한이라고 알린다', ['chmod 4755 a', 'chmod u+s a', 'chmod g+w,+t a', 'mkdir -m 1777 a'].map((line) => !!run(start('rhel9'), line).sim).join(), 'true,true,true,true');
 }

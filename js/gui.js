@@ -26,7 +26,7 @@ function compareDir(dir, a, b, all) {
 
 /* ── Windows 11 탐색기 ─────────────────────────────────────── */
 
-const bytesOf = (n) => n.size ?? utf8.encode(n.text).length;
+const bytesOf = (n) => n.size ?? toBytes(n.text).length;
 const clock = (d) => `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${two(d.getMinutes())}`;
 const winType = (n) => (n.dir ? '파일 폴더' : { txt: '텍스트 문서', '': '파일' }[extOf(n.name)] || extOf(n.name).toUpperCase() + ' 파일');
 const winDate = (ms) => {

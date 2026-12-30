@@ -96,6 +96,16 @@ function denied(d) {
 
 /* 경로나 권한 때문이 아닌 오류는 문장에서 원인을 골라 설명한다. 위에 있는 것부터 확인한다. */
 const WHY = [
+  [/no help topics match/, '`help`는 셸이 직접 하는 명령만 알아요', '`cd`나 `echo`처럼 셸에 들어 있는 명령만 설명해 줘요. 이 명령의 옵션은 이름 뒤에 `--help`를 붙여서 볼 수 있어요.'],
+  [/extra operand/, '뒤에 적은 것이 너무 많아요', '이 명령이 받는 것보다 많이 적었어요. 뒤에 붙은 것을 빼고 다시 입력해 보세요.'],
+  [/: no such user/, '그런 계정이 없어요', '이 컴퓨터에 있는 계정의 이름이나 번호를 적어요. 철자를 확인해 보세요.'],
+  [/conflicting matchers/, '찾는 방식을 두 가지나 골랐어요', '`-E`는 확장 정규식으로, `-F`는 적힌 글자 그대로 찾으라는 뜻이라 함께 쓸 수 없어요. 하나만 골라 주세요.'],
+  [/character class syntax/, '대괄호가 한 겹 더 필요해요', '숫자 하나를 뜻하는 `[:digit:]`은 대괄호 안에서만 통해요. `[[:digit:]]`처럼 두 겹으로 적어 주세요.'],
+  [/^grep: (Unmatched|Invalid|Trailing)|not balanced/, '찾을 글자의 기호가 짝이 맞지 않아요', '`grep`은 `[`, `(`, `\\` 같은 기호를 특별한 뜻으로 읽어요. 기호 그대로 찾으려면 `-F`를 붙이세요.'],
+  [/are incompatible/, '함께 쓸 수 없는 옵션이에요', '`-n`은 숫자의 크기로, `-h`는 K, M, G 같은 단위까지 읽어서 늘어놓아요. 하나만 골라 주세요.'],
+  [/summarizing conflicts/, '`-s`와 `-d`는 함께 쓸 수 없어요', '`-s`는 합계 한 줄만, `-d`는 몇 단계 아래까지 보여 달라는 뜻이에요. 하나만 골라 주세요.'],
+  [/^find: .*-type/, '종류를 읽지 못했어요', '파일은 `-type f`, 폴더는 `-type d`예요. 둘 다 찾으려면 `-type` 조건을 빼면 돼요.'],
+  [/-size/, '크기를 읽지 못했어요', '`+100M`, `-10k`처럼 숫자 뒤에 단위를 붙여 주세요. `c`는 바이트, `k`, `M`, `G`는 그보다 큰 단위예요.'],
   [/exit: too many arguments/, '숫자는 하나만 적을 수 있어요', '`exit` 뒤에는 끝날 때 남길 번호 하나만 적어요. 이번에는 셸을 끝내지 않았어요.'],
   [/numeric argument required/, '숫자를 적어야 해요', '이 자리에는 `5`처럼 숫자만 적을 수 있어요.'],
   [/not login shell/, '여기서는 `exit`를 써요', '`logout`은 접속해서 연 셸에서만 쓸 수 있어요. `exit`는 어디서나 통해요.'],
@@ -218,7 +228,7 @@ function success(t, pipe) {
       return m.a === m.b ? ['이미 같은 권한이에요', `\`${nameOf(m.path)}\`의 권한은 원래 \`${letters(m.a)}\`예요. 바뀐 것은 없어요.`]
         : ['권한을 바꿨어요', `\`${nameOf(m.path)}\`의 권한이 \`${letters(m.a)}\`에서 \`${letters(m.b)}\`로 바뀌었어요. \`ls -l\`로 확인할 수 있어요.`];
     }
-    case 'chown': { const m = act('own'); return ['소유자 정보를 바꿨어요', `이제 소유자는 \`${m.b.own}\`, 그룹은 \`${m.b.grp}\`예요. 권한 글자는 그대로지만 누구에게 적용되는지가 달라졌어요.`]; }
+    case 'chown': { const m = act('own'); return m.a.own === m.b.own && m.a.grp === m.b.grp ? ['이미 같은 소유자와 그룹이에요', `소유자는 \`${m.b.own}\`, 그룹은 \`${m.b.grp}\`예요. 바뀐 것은 없어요.`] : ['소유자 정보를 바꿨어요', `이제 소유자는 \`${m.b.own}\`, 그룹은 \`${m.b.grp}\`예요. 권한 글자는 그대로지만 누구에게 적용되는지가 달라졌어요.`]; }
     case 'whoami': case 'id': case 'groups': return ['계정을 확인했어요', t.sudo ? (t.sudo === 'root' ? '`sudo`로 실행하는 동안에는 관리자(root)로 일해요.' : `\`sudo -u\`로 실행하는 동안에는 \`${t.sudo}\` 계정으로 일해요.`) : '파일 권한은 이 계정과 그룹을 기준으로 판단해요.'];
     case 'hostname': return [`${pipe.b.fs.mac ? '컴퓨터' : '서버'} 이름을 확인했어요`, `지금 입력하는 명령은 모두 \`${pipe.b.host}\`에서 실행돼요.`];
     case 'uname': if (t.argv.length > 1) return ['컴퓨터의 정보를 확인했어요', '운영체제 이름, 커널(운영체제의 중심 프로그램) 버전, CPU 종류처럼 옵션으로 고른 것이 차례로 나와요. 글자를 긁으면 뜻을 볼 수 있어요.'];
@@ -243,6 +253,8 @@ function failure(t, pipe) {
   if (t.unknown) return notFound(t.name);
   const { walk, act, text = t.err } = t.why || {};
   if (act?.k === 'deny') return denied(act);
+  if (/must precede/.test(text) && !t.words.some((w) => /[*?[]/.test(w.raw))) return ['찾을 곳은 조건보다 먼저 적어요', '`find`는 `find 찾을곳 조건` 순서로 적어요. 조건 뒤에 남은 이름이 있으면 무엇인지 알 수 없어요.'];
+  if (act?.mine && /^(\w+)?:/.test(t.argv.find((a, i) => i && a[0] !== '-'))) return ['내가 속한 그룹으로만 바꿀 수 있어요', '내 파일의 그룹은 관리자가 아니어도 바꿀 수 있지만, 내가 속한 그룹이어야 해요. `id`로 확인해 보세요. 다른 그룹으로 바꾸려면 앞에 `sudo`를 붙여야 해요.'];
   if (act) return t.name === 'chown'
     ? ['소유자는 관리자만 바꿀 수 있어요', '파일을 남에게 떠넘기는 일을 막기 위해서예요. 앞에 `sudo`를 붙이면 관리자 권한으로 실행해요.']
     : ['내 파일이 아니에요', '권한은 파일의 소유자나 관리자만 바꿀 수 있어요. `ls -l`로 소유자를 확인해 보세요.'];
@@ -280,6 +292,8 @@ function coach(res) {
   }
   if (res.follow) return say('info', ['새 기록을 지켜보고 있어요', '새 줄이 쌓일 때마다 이어서 보여줘요. 충분히 봤으면 Ctrl+C로 멈추세요. 보는 것만 멈추고 서비스에는 영향을 주지 않아요.']);
   const done = success(t, pipe);
+  const hollow = pipe.find((x) => x.hollow)?.hollow;
+  if (hollow && done) done[1] += ` ${josa(nameOf(hollow), '은', '는')} 크기만 정해 둔 연습용 파일이라 읽을 내용은 없어요.`;
   if (/behavior of -n/.test(t.err)) done[1] += ' 함께 나온 경고는 오류가 아니라, `-n`이 버전마다 조금 다르게 움직인다는 안내예요.';
   return done && say('ok', done);
 }

@@ -39,6 +39,19 @@ const two = (n) => String(n).padStart(2, '0');
 const byName = new Intl.Collator('en').compare;
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const utf8 = new TextEncoder();
+/* 글 ↔ 바이트. head -c로 한글을 중간에서 자르면 글자가 되지 못한 바이트가 남는다. 그런 바이트 b는 \udc00 + b로 적어 두어, 나중에 세거나 이어 붙여도 값이 달라지지 않게 한다. */
+const toBytes = (text) => (/\p{Cs}/u.test(text) ? Uint8Array.from([...text].flatMap((ch) => (/\p{Cs}/u.test(ch) ? ch.charCodeAt(0) & 255 : [...utf8.encode(ch)]))) : utf8.encode(text));
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+function fromBytes(bytes) {
+  try { return strict.decode(bytes); } catch { /* 글자가 되지 못한 바이트가 있다 */ }
+  let out = '';
+  for (let i = 0; i < bytes.length;) {
+    const size = [1, 2, 3, 4].find((n) => { try { return strict.decode(bytes.slice(i, i + n)); } catch { return false; } });
+    out += size ? strict.decode(bytes.slice(i, i + size)) : String.fromCharCode(0xdc00 + bytes[i]);
+    i += size || 1;
+  }
+  return out;
+}
 
 /* 권한 판정: 소유자 → 그룹 → 그 외 순서로 '처음 해당하는 한 칸'만 본다. */
 const roleOf = (n, who) => (who.name === n.own ? 'u' : who.groups.includes(n.grp) ? 'g' : 'o');
@@ -86,7 +99,7 @@ class Fs {
         for (const [k, v] of Object.entries(spec.$kids || spec)) node.kids.set(k, make(node, k, v));
       } else {
         node.text = spec.$text ?? spec;
-        if (meta.size) node.size = meta.size; // 내용 없이 크기만 큰 파일(디스크 실습용)
+        if (meta.size) node.size = Math.round(meta.size); // 내용 없이 크기만 큰 파일(디스크 실습용)
         if (meta.hole) node.hole = true; // 받은 글을 모두 버리는 /dev/null
       }
       return ino;
@@ -117,7 +130,7 @@ class Fs {
   }
   get order() { return this.mac ? byCode : byName; }
   list(node) { return [...node.kids].map(([, ino]) => this.get(ino)).sort((a, b) => this.order(a.name, b.name)); }
-  size(n) { return n.dir ? (this.mac ? 32 * (2 + n.kids.size) : 4096) : n.size ?? utf8.encode(n.text).length; }
+  size(n) { return n.dir ? (this.mac ? 32 * (2 + n.kids.size) : 4096) : n.size ?? toBytes(n.text).length; }
   /* 디스크에서 실제로 차지하는 크기(4KB 단위). 맥의 폴더는 자리를 차지하지 않는다. */
   usage(n) {
     if (!n.dir) return Math.ceil(this.size(n) / 4096) * 4096;

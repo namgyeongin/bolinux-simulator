@@ -165,6 +165,10 @@ const ERROR_KO = {
   'parse error near': '**이 근처에서 문장을 읽지 못했다**는 뜻이에요.', 'string not in pwd': '**이동할 곳을 두 개 적어서** 읽지 못했다는 뜻이에요.', 'sure you want to delete': '**정말 지울지** 물어보는 말이에요.', usage: '바르게 쓰는 방법을 알려 주는 줄이에요. 대괄호 안은 적지 않아도 돼요.',
   'the following required arguments were not provided': '**꼭 적어야 하는 것이 빠졌다**는 뜻이에요. 빠진 것은 다음 줄에 나와요.', 'a value is required for': '이 옵션 뒤에 **값을 적어야 한다**는 뜻이에요.', 'unexpected argument': '**모르는 옵션**이라는 뜻이에요.', 'to pass': '`-`로 시작하는 이름을 다루려던 것이라면 앞에 `--`를 적으라는 안내예요.',
   'cannot be used with': '**함께 쓸 수 없는 옵션**이라는 뜻이에요.', 'invalid digit found in string': '**숫자를 잘못 적었다**는 뜻이에요.', 'invalid operator': '**권한을 잘못 적었다**는 뜻이에요.', 'omitting directory': '**폴더를 건너뛰었다**는 뜻이에요.', 'is not in the sudoers file': '**관리자 권한을 쓸 수 있는 계정이 아니다**는 뜻이에요.',
+  'extra operand': '**적은 것이 너무 많다**는 뜻이에요. 뒤에 나온 것을 빼면 돼요.', 'no such user': '**그런 계정이 없다**는 뜻이에요.', 'conflicting matchers specified': '**찾는 방식을 두 가지나 골랐다**는 뜻이에요.',
+  'character class syntax is': '`[:digit:]` 같은 표시는 **대괄호 안에 한 번 더 넣어야 한다**는 뜻이에요.', 'Invalid regular expression': '**찾을 글자의 기호를 잘못 적었다**는 뜻이에요.', 'Unmatched': '**짝이 맞지 않는 괄호**가 있다는 뜻이에요.', 'Trailing backslash': '**`\\` 뒤에 글자가 빠졌다**는 뜻이에요.',
+  'are incompatible': '**함께 쓸 수 없는 옵션**이라는 뜻이에요.', 'invalid maximum depth': '**단계 수를 잘못 적었다**는 뜻이에요.', 'summarizing conflicts with': '합계만 보여 달라는 `-s`와 **함께 쓸 수 없다**는 뜻이에요.', 'summarizing is the same as': '`-s`와 **같은 뜻이라 둘 다 적을 필요가 없다**는 알림이에요.',
+  'invalid -size type': '**크기의 단위를 잘못 적었다**는 뜻이에요.', 'Unknown argument to -type': '**그런 종류는 없다**는 뜻이에요.', 'possible unquoted pattern': '별표를 **따옴표로 감싸지 않은 것 같다**는 귀띔이에요.', 'no help topics match': '**설명해 줄 것이 없다**는 뜻이에요.',
   'This incident will be reported': '이 일을 관리자에게 알린다는 뜻이에요. 기록에 남을 뿐이니 놀라지 않아도 돼요.', "I'm afraid I can't do that": '**이 계정으로는 할 수 없다**는 뜻이에요.', 'paths must precede expression': '**찾을 곳을 조건보다 먼저 적어야 한다**는 뜻이에요.',
 };
 
@@ -183,7 +187,7 @@ const LINES_KO = [
   ['du', /^(\S+)\s+(.+)$/, (m) => ['이 폴더나 파일이 차지하는 크기예요. K, M, G로 갈수록 약 1000배씩 커요.', m[2] === 'total' ? '위에 나온 크기를 모두 더했다는 표시예요.' : '크기를 잰 곳이에요.']],
   ['uname', /^(Linux|Darwin) (\S+) (\d\S+) (.+?) ((?:x86_64|arm64).*)$/, () => ['운영체제의 이름이에요. `Linux`는 리눅스, `Darwin`은 맥이에요.', '컴퓨터 이름이에요.', '커널(운영체제의 중심 프로그램)의 버전이에요.', '커널을 만든 날과 만든 방식이에요.', 'CPU의 종류예요. `x86_64`는 인텔이나 AMD, `arm64`는 애플 실리콘 같은 ARM 계열이에요.']],
   ['chmod', /^mode of ['‘](.+)['’] (changed from|retained as) (\d{4}) \((\S+)\)(?: to (\d{4}) \((\S+)\))?$/, (m) => ['권한을 다룬 대상이에요.', m[5] ? '권한이 바뀌었다는 뜻이에요. 앞이 원래 권한, 뒤가 새 권한이에요.' : '이미 같은 권한이라 그대로 두었다는 뜻이에요.', '숫자로 적은 권한이에요.', '글자로 적은 권한이에요. 세 글자씩 소유자, 그룹, 그 외 사용자예요.', '숫자로 적은 새 권한이에요.', '글자로 적은 새 권한이에요.']],
-  ['chown', /^(?:changed )?((?:ownership|group) of) ['‘](.+)['’] (?:(retained) as (\S+)|from (\S+) to (\S+))$/, () => ['소유자나 그룹을 다뤘다는 뜻이에요.', '소유자나 그룹을 바꾸려던 대상이에요.', '원래와 같아서 그대로 두었다는 뜻이에요.', '지금의 소유자나 그룹이에요.', '원래 소유자나 그룹이에요.', '새 소유자나 그룹이에요.']],
+  ['chown', /^(?:changed |failed to change )?((?:ownership|group) of) ['‘](.+)['’] (?:(retained)(?: as (\S+))?|from (\S+) to (\S+))$/, () => ['소유자나 그룹을 다뤘다는 뜻이에요.', '소유자나 그룹을 바꾸려던 대상이에요.', '원래와 같아서 그대로 두었다는 뜻이에요.', '지금의 소유자나 그룹이에요.', '원래 소유자나 그룹이에요.', '새 소유자나 그룹이에요.']],
   ['rmdir', /^(?:rmdir: )?(removing directory), ['‘](.+)['’]$/, () => ['폴더를 지우려고 한다는 뜻이에요. 바로 뒤에 오류가 없으면 지운 거예요.', '지울 폴더예요.']],
   ['', /^==> (.+) <==$/, () => ['어느 파일인지 알려 주는 제목이에요. 이 아래가 그 파일의 내용이에요.']],
   ['grep', /^(--)$/, () => ['떨어져 있는 묶음 사이를 나누는 표시예요. 이 사이의 줄은 건너뛰었어요.']],

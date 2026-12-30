@@ -71,6 +71,9 @@ const RUST_SAYS = [
     const value = RUST_VALUE[`${name} ${key || { l: 'n', b: 'c', k: 'k', f: 't', m: name === 'du' ? 'd' : 'm' }[long]}`];
     return value ? rustErr(`a value is required for '${value}' but none was supplied`) : input;
   }],
+  [/^(whoami|uname): extra operand ‘(.+)’\n/, (m) => rustErr(`unexpected argument '${m[2]}' found`, RUST_USAGE[m[1]])],
+  [/^du: warning: (summarizing conflicts .+)\nTry [^]*$/, 'du: $1'],
+  [/^du: (invalid maximum depth) ‘(.+)’\nTry [^]*$/, "du: $1 '$2'"],
   [/^chmod: cannot read directory /, 'chmod: cannot access '],
   [/^touch: setting times of /, 'touch: cannot touch '],
   [/^chmod: missing operand after [^]*$/, "chmod: missing operand\nTry 'chmod --help' for more information."],
