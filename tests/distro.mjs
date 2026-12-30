@@ -14,7 +14,10 @@ export default function testDistros({ app, check, run }) {
   const [UBUNTU, DEBIAN, RHEL] = ['Ubuntu', 'Debian', 'rhel'].map((x) => all.filter((os) => [DISTROS[os].kind, DISTROS[os].family].includes(x)).join(' '));
 
   check('환경의 id는 겹치지 않는다', all.length, OS_KINDS.flatMap((k) => k.versions).length);
-  for (const [id, course] of Object.entries(COURSES)) check(`${id}의 추천 환경이 있다`, course.os in DISTROS, true);
+  for (const [id, course] of Object.entries(COURSES)) {
+    check(`${id} · 고르지 않으면 여는 환경`, osOf(Shell.host(start('', id))).id, id === 'ops' ? 'rhel9' : 'ubuntu24');
+    check(`${id} · 그 환경으로 여는 이유가 있다`, !!DISTROS[course.os].best, true);
+  }
   for (const os of all) {
     const d = DISTROS[os];
     for (const key of ['kind', 'about', 'tint', 'family', 'pkg', 'admin', 'host', 'umask', 'home', 'kernel', 'says']) check(`${os}에 ${key}가 있다`, d[key] === undefined, false);

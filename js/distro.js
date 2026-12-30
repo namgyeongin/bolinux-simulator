@@ -4,7 +4,7 @@
  * 컴퓨터(host)의 os에 아래의 id를 적으면 그 환경처럼 움직인다. 적지 않으면 ubuntu24다.
  *   종류  { kind 이름, about 고를 때 보이는 소개, tint 바탕화면과 표시에 쓰는 색, family debian | rhel | mac, pkg 프로그램을 설치하는 명령, admin 관리자 그룹, alias 미리 만들어 둔 줄임말, host 컴퓨터 이름 }
  *   버전  { id, ver, core 기본 명령(GNU coreutils)의 버전, umask 새로 만들 때 끄는 권한, home 홈 폴더의 권한, kernel [uname -r, uname -v], etc 버전이 적힌 파일, says 기준과 다른 문장
- *          end 지원이 끝난 때, selinux 권한 뒤에 점이 붙는가, once uname -a에 CPU 종류를 한 번만 적는가, plain grep이 찾은 글자를 칠하지 않는가 }
+ *          best 고르지 않았을 때 이 환경으로 여는 이유(과정의 os), end 지원이 끝난 때, selinux 권한 뒤에 점이 붙는가, once uname -a에 CPU 종류를 한 번만 적는가, plain grep이 찾은 글자를 칠하지 않는가 }
  *
  * 오류는 실행 기록(trace)에 기준 문장 그대로 남긴다. 해설과 모션그래픽이 그 문장을 읽기 때문이다.
  * 화면이나 파일로 나갈 때만 localErr()가 그 환경의 문장으로 바꾼다. 기준은 GNU coreutils 8.3 무렵의 문장이고, 맥의 문장은 mac.js에 있다. */
@@ -101,7 +101,7 @@ const OS_KINDS = [
     kind: 'Ubuntu', tint: '#e95420', about: 'PC와 개발 서버에서 많이 써요.', family: 'debian', pkg: 'apt', admin: 'sudo', alias: ALIAS, host: 'ubuntu', umask: 0o002, home: 0o750,
     versions: [
       { id: 'ubuntu26', ver: '26.04', core: 9.7, once: true, kernel: ['7.0.0-14-generic', '#14-Ubuntu SMP PREEMPT_DYNAMIC Wed Apr 15 11:28:57 UTC 2026'], etc: ubuntuFiles('26.04', '26.04.1 LTS', 'Resolute Raccoon'), says: RUST_SAYS },
-      { id: 'ubuntu24', ver: '24.04', core: 9.4, kernel: ['6.8.0-45-generic', '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024'], etc: ubuntuFiles('24.04', '24.04.1 LTS', 'Noble Numbat'), says: [TARGET_9] },
+      { id: 'ubuntu24', best: '개발환경에서 많이 쓰는', ver: '24.04', core: 9.4, kernel: ['6.8.0-45-generic', '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024'], etc: ubuntuFiles('24.04', '24.04.1 LTS', 'Noble Numbat'), says: [TARGET_9] },
       { id: 'ubuntu22', ver: '22.04', core: 8.32, kernel: ['5.15.0-25-generic', '#25-Ubuntu SMP Wed Mar 30 15:54:22 UTC 2022'], etc: ubuntuFiles('22.04', '22.04 LTS', 'Jammy Jellyfish'), says: [SUDO_OLD] },
     ],
   },
@@ -116,7 +116,7 @@ const OS_KINDS = [
     kind: 'RHEL', tint: '#d8232a', about: '레드햇이 만든 기업용이에요. 운영 서버에서 많이 써요.', family: 'rhel', pkg: 'dnf', admin: 'wheel', alias: { ll: 'ls -l' }, host: 'rhel', home: 0o700, selinux: true,
     versions: [
       { id: 'rhel10', ver: '10', core: 9.5, umask: 0o022, once: true, kernel: ['6.12.0-264.9.1.el10_3.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'centos fedora', '10.3', 'Coughlan', { platform: 'el10' }), says: [TARGET_9] },
-      { id: 'rhel9', ver: '9', core: 8.32, umask: 0o022, kernel: ['5.14.0-741.14.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '9.9', 'Plow', { platform: 'el9' }), says: [] },
+      { id: 'rhel9', best: '업계의 운영 서버에서 많이 쓰는', ver: '9', core: 8.32, umask: 0o022, kernel: ['5.14.0-741.14.1.el9_9.x86_64', '#1 SMP PREEMPT_DYNAMIC Tue Nov 10 00:00:00 UTC 2026'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '9.9', 'Plow', { platform: 'el9' }), says: [] },
       { id: 'rhel8', ver: '8', core: 8.30, umask: 0o002, kernel: ['4.18.0-553.el8_10.x86_64', '#1 SMP Fri May 10 15:19:13 EDT 2024'], etc: redhatFiles('Red Hat Enterprise Linux', 'rhel', 'fedora', '8.10', 'Ootpa', { platform: 'el8' }), says: [GREP_OLD, SUDO_OLD] },
     ],
   },

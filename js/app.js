@@ -68,10 +68,7 @@ const makeWin = ({ env }) => (env === 'linux' ? new WinExplorer() : env === 'mac
 /* ── 실습 환경 고르기 ──────────────────────────────────────
  * 홈과 실습 화면에서 똑같은 목록을 연다. 고른 환경(store.os)은 모든 실습에 이어지고, 비어 있으면 실습마다 어울리는 환경으로 연다. */
 const osButton = ({ tint = 'var(--plum)', name }) => `<button class="os-now" popovertarget="oses" title="실습 환경 고르기" style="--c:${tint}"><i></i><b>${name}</b>${icon('down', 14)}</button>`;
-const bestOs = () => {
-  const list = Object.values(COURSES);
-  return [...new Set(list.map((c) => c.os))].map((os) => `${list.filter((c) => c.os === os).map((c) => c.name).join('과 ')}은 ${DISTROS[os].name}`).join(', ');
-};
+const bestOs = () => [...new Set(Object.values(COURSES).map((c) => c.os))].map((os) => `${Object.values(COURSES).filter((c) => c.os === os).map((c) => c.name.replace(' 실습', '')).join('·')} 실습: ${DISTROS[os].best} ${DISTROS[os].name.replace(' ', '&nbsp;')}`).join('<br>');
 function osMenu(root, note) {
   const row = (badge, name, about) => `<span class="k-badge">${badge}</span><span><b>${name}</b><em>${about}</em></span>`;
   const pick = (id, label) => `<button data-os="${id}" aria-pressed="${store.os === id}">${label}</button>`;
@@ -82,7 +79,7 @@ function osMenu(root, note) {
     const below = innerHeight - r.bottom > 420 || r.top < innerHeight / 2; // 아래에 자리가 모자라면 단추 위로 연다
     box.style.cssText = `--x:${r.left}px;${below ? `--y:${r.bottom + 7}px` : `--y:${innerHeight - r.top + 7}px;top:auto;bottom:var(--y)`}`;
     box.innerHTML = `<p><b>실습 환경 고르기</b><span>모든 실습에 적용돼요</span></p>
-      ${pick('', row(icon('check', 16), '추천 환경', `실습마다 어울리는 환경으로 열어요. ${bestOs()}`))}
+      ${pick('', row(icon('check', 16), '추천 환경', bestOs()))}
       <ul>${OS_KINDS.map(({ kind, about, tint, versions }) => `<li style="--c:${tint}">${row(kind[0], kind, about)}<div>${versions.map((v) => pick(v.id, `${v.ver}${v.end ? '<small>지원 끝남</small>' : ''}`)).join('')}</div></li>`).join('')}</ul>
       <p class="fine">${note}</p>`;
   });
@@ -569,11 +566,11 @@ class Home {
       return `<li><a href="#/${id}/free"><code>${promptOf(Lesson.start(course, course.free, {}))}<u></u></code><span><b>${course.name.replace(' 실습', '')}</b>${course.card.tags.join(' · ')}</span></a></li>`;
     }).join('');
     const cards = ids.map((id) => {
-      const { name, card, units } = courseOn(id, store.os);
+      const { name, card, units, os } = courseOn(id, store.os);
       const keys = allOf(id);
       const n = doneIn(keys);
       return `<article class="course ${card.wide ? 'wide' : ''}" data-id="${id}"><div class="c-shot"></div><div class="c-text">
-        <header><h2>${mark(id)}${name}</h2><a href="#/${id}/free">${icon('screen', 17)}자유 실습</a></header><p>${card.text}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <header><h2>${mark(id)}${name}</h2><a href="#/${id}/free">${icon('screen', 17)}자유 실습</a></header><p>${card.text}${store.os ? '' : ` ${os.best} <b>${os.name}</b>로 연습해요.`}</p><ul class="tags">${card.tags.map((x) => `<li>${x}</li>`).join('')}</ul>
         <p class="prog" style="--p:${(n / keys.length) * 100}%"><span>${units.length}개 단원에 실습 ${keys.length}개</span><b>${n ? `${n}개 완료` : '아직 시작 전'}</b></p>${unitList(id)}</div></article>`;
     }).join('');
 
